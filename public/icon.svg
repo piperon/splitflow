@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.25" />
+    </filter>
+  </defs>
+
+  <!-- Background Card -->
+  <rect x="32" y="32" width="448" height="448" rx="112" fill="url(#bgGrad)" />
+
+  <!-- Split Arrow Symbol -->
+  <g filter="url(#shadow)" fill="none" stroke="#ffffff" stroke-width="36" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Main stem -->
+    <path d="M160 256h112" />
+    <path d="M160 256l64-64" />
+    <path d="M160 256l64 64" />
+
+    <!-- Split branch top right -->
+    <path d="M272 256c32 0 64-32 96-96h64" />
+    <path d="M384 128l48 32-32 48" />
+
+    <!-- Split branch bottom right -->
+    <path d="M272 256c32 0 64 32 96 96h64" />
+    <path d="M384 384l48-32-32-48" />
+  </g>
+
+  <!-- Decorative Inner Circle -->
+  <circle cx="160" cy="256" r="20" fill="#ffffff" />
+</svg>

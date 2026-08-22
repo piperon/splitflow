@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from './context/AuthContext';
 import { Navbar } from './components/Navbar';
+import { PWAInstallPrompt } from './components/PWAInstallPrompt';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import { EventDetail } from './pages/EventDetail';
@@ -20,11 +21,17 @@ export const AppContent: React.FC = () => {
   }
 
   if (!user) {
-    return <Login />;
+    return (
+      <>
+        <PWAInstallPrompt />
+        <Login />
+      </>
+    );
   }
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors duration-200">
+      <PWAInstallPrompt />
       <Navbar
         currentView={currentView}
         setCurrentView={(view) => {
