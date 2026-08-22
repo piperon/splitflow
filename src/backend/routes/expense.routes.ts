@@ -11,7 +11,7 @@ router.use(requireAuth);
 router.post('/', async (req: AuthRequest, res: Response) => {
   try {
     const { eventId } = req.params;
-    const { title, amount, category, date, payerId, splitType, splits } = req.body;
+    const { title, amount, category, locationStore, attachmentUrl, date, payerId, splitType, splits } = req.body;
 
     if (!title || !title.trim()) {
       return res.status(400).json({ error: 'El título del gasto es obligatorio' });
@@ -130,8 +130,8 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     const expenseCategory = category || 'General';
 
     await db.run(
-      `INSERT INTO expenses (id, event_id, title, amount, currency, category, date, payer_id, split_type, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO expenses (id, event_id, title, amount, currency, category, location_store, attachment_url, date, payer_id, split_type, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         expenseId,
         eventId,
@@ -139,6 +139,8 @@ router.post('/', async (req: AuthRequest, res: Response) => {
         numericAmount,
         event.currency,
         expenseCategory,
+        locationStore || null,
+        attachmentUrl || null,
         expenseDate,
         payerId,
         type,

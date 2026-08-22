@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Modal } from './Modal';
 import { apiRequest } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
-import { Plus, X, Calendar, DollarSign, Tag, Users } from 'lucide-react';
+import { Plus, X, Calendar, DollarSign, Tag, Users, Camera, Image as ImageIcon, Trash2 } from 'lucide-react';
 
 interface AddEventModalProps {
   isOpen: boolean;
@@ -16,6 +16,7 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({ isOpen, onClose, o
   const [description, setDescription] = useState('');
   const [currency, setCurrency] = useState('USD');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [imageUrl, setImageUrl] = useState('');
   
   // Initial members state
   const [members, setMembers] = useState<string[]>(user ? [user.name] : []);
@@ -25,6 +26,32 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({ isOpen, onClose, o
   const [loading, setLoading] = useState(false);
 
   const currencies = ['USD', 'EUR', 'COP', 'MXN', 'GBP', 'ARS', 'CLP', 'BRL'];
+
+  // Preset Event Covers
+  const presetCovers = [
+    { label: 'Playa / Cancún', url: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80' },
+    { label: 'Montaña / Camping', url: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80' },
+    { label: 'Cena / Restaurante', url: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=800&q=80' },
+    { label: 'Fiesta / Noche', url: 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=800&q=80' },
+    { label: 'Vuelo / Viaje', url: 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=800&q=80' },
+  ];
+
+  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 8 * 1024 * 1024) {
+      setError('La imagen es demasiado grande. Elige una de máximo 8MB.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const result = event.target?.result as string;
+      setImageUrl(result);
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleAddMemberTag = () => {
     const trimmed = newMemberInput.trim();
@@ -61,6 +88,7 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({ isOpen, onClose, o
           description: description.trim(),
           currency,
           date,
+          image_url: imageUrl || null,
           members,
         }),
       });
@@ -70,6 +98,7 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({ isOpen, onClose, o
       // Reset form
       setName('');
       setDescription('');
+      setImageUrl('');
       setMembers(user ? [user.name] : []);
     } catch (err: any) {
       setError(err.message || 'Error al crear el evento');
@@ -99,27 +128,93 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({ isOpen, onClose, o
               placeholder="Ej. Viaje a Cancún 2026, Asado Fin de Semana"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full pl-9 pr-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+              className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Image Attachment for Event Header */}
+        <div>
+          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+            Imagen / Portada del Evento
+          </label>
+          
+          {imageUrl ? (
+            <div className="relative rounded-xl overflow-hidden h-36 group border border-slate-200 dark:border-slate-800 mb-2">
+              <img src={imageUrl} alt="Portada" className="w-full h-full object-cover" />
+              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                <button
+                  type="button"
+                  onClick={() => setImageUrl('')}
+                  className="p-2 bg-rose-600 text-white rounded-full hover:bg-rose-700 transition-colors shadow-lg"
+                >
+                  <Trash2 className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2 mb-2">
+              {/* Take Photo or Upload Image */}
+              <label className="flex flex-col items-center justify-center p-3 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl hover:border-emerald-500 dark:hover:border-emerald-500 cursor-pointer bg-slate-50 dark:bg-slate-900/50 transition-colors text-center">
+                <Camera className="w-5 h-5 text-emerald-500 mb-1" />
+                <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Tomar foto / Galería</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleImageFileChange}
+                  className="hidden"
+                />
+              </label>
+
+              {/* Upload image file */}
+              <label className="flex flex-col items-center justify-center p-3 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl hover:border-emerald-500 dark:hover:border-emerald-500 cursor-pointer bg-slate-50 dark:bg-slate-900/50 transition-colors text-center">
+                <ImageIcon className="w-5 h-5 text-teal-500 mb-1" />
+                <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Cargar Imagen</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageFileChange}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          )}
+
+          {/* Quick Preset Images */}
+          <div className="flex flex-wrap gap-1.5">
+            <span className="text-[11px] text-slate-400 dark:text-slate-500 self-center mr-1">Preajustes:</span>
+            {presetCovers.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => setImageUrl(preset.url)}
+                className={`px-2.5 py-1 text-[11px] font-medium rounded-lg border transition-colors ${
+                  imageUrl === preset.url
+                    ? 'bg-emerald-500 text-white border-emerald-500'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-              Moneda Base
+              Moneda Principal
             </label>
             <div className="relative">
               <DollarSign className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
-                className="w-full pl-9 pr-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
               >
                 {currencies.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
+                  <option key={c} value={c}>{c}</option>
                 ))}
               </select>
             </div>
@@ -135,7 +230,7 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({ isOpen, onClose, o
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full pl-9 pr-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
               />
             </div>
           </div>
@@ -150,21 +245,21 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({ isOpen, onClose, o
             placeholder="Notas o detalles adicionales..."
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-3 py-2 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+            className="w-full p-3 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none resize-none"
           />
         </div>
 
         {/* Member tags */}
         <div>
           <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-            Participantes
+            Participantes ({members.length})
           </label>
-          <div className="flex gap-2 mb-3">
+          <div className="flex gap-2 mb-2">
             <div className="relative flex-1">
               <Users className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
               <input
                 type="text"
-                placeholder="Escribe el nombre de un amigo y presiona Enter o Añadir"
+                placeholder="Nombre del participante..."
                 value={newMemberInput}
                 onChange={(e) => setNewMemberInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -173,45 +268,49 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({ isOpen, onClose, o
                     handleAddMemberTag();
                   }
                 }}
-                className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
               />
             </div>
             <button
               type="button"
               onClick={handleAddMemberTag}
-              className="px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium rounded-lg text-sm transition-colors flex items-center gap-1 shrink-0"
+              className="px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-medium text-xs flex items-center gap-1 transition-colors"
             >
               <Plus className="w-4 h-4" /> Añadir
             </button>
           </div>
 
-          <div className="flex flex-wrap gap-2 min-h-[40px] p-2 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-lg">
+          <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-1">
             {members.map((m, idx) => (
               <span
                 key={idx}
-                className="inline-flex items-center gap-1.5 px-3 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full text-xs font-medium text-slate-800 dark:text-slate-200 shadow-xs"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 text-xs font-medium"
               >
                 {m}
                 <button
                   type="button"
                   onClick={() => handleRemoveMemberTag(idx)}
-                  className="text-slate-400 hover:text-rose-500 transition-colors"
+                  className="hover:text-rose-500 transition-colors"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               </span>
             ))}
-            {members.length === 0 && (
-              <span className="text-xs text-slate-400 self-center">Ningún participante agregado</span>
-            )}
           </div>
         </div>
 
-        <div className="pt-3">
+        <div className="pt-2 flex justify-end gap-2 border-t border-slate-200 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors"
+          >
+            Cancelar
+          </button>
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 px-4 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-lg text-sm transition-colors shadow-sm disabled:opacity-50"
+            className="px-5 py-2 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl text-xs shadow-md shadow-emerald-500/20 transition-all disabled:opacity-50"
           >
             {loading ? 'Creando...' : 'Crear Evento'}
           </button>

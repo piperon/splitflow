@@ -10,7 +10,6 @@ import {
   LogOut,
   Shield,
   Home,
-  User as UserIcon,
   Smartphone,
 } from 'lucide-react';
 
@@ -34,13 +33,22 @@ export const Navbar: React.FC<NavbarProps> = ({
     <>
       <header className="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          {/* Brand Logo & App Title */}
+          {/* Inline SVG Brand Logo & App Title */}
           <div
             onClick={onGoHome}
             className="flex items-center gap-3 cursor-pointer group"
           >
-            <div className="w-9 h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center shadow-md shadow-emerald-500/20 group-hover:scale-105 transition-transform overflow-hidden">
-              <img src="/icon.svg" alt="SplitFlow Logo" className="w-6 h-6 object-contain" />
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-600 to-emerald-400 text-white flex items-center justify-center shadow-lg shadow-emerald-500/25 group-hover:scale-105 transition-transform p-1.5">
+              <svg viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full">
+                <path d="M160 256h112" stroke="#ffffff" strokeWidth="40" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M160 256l64-64" stroke="#ffffff" strokeWidth="40" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M160 256l64 64" stroke="#ffffff" strokeWidth="40" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M272 256c32 0 64-32 96-96h64" stroke="#ffffff" strokeWidth="40" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M384 128l48 32-32 48" stroke="#ffffff" strokeWidth="40" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M272 256c32 0 64 32 96 96h64" stroke="#ffffff" strokeWidth="40" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M384 384l48-32-32-48" stroke="#ffffff" strokeWidth="40" strokeLinecap="round" strokeLinejoin="round" />
+                <circle cx="160" cy="256" r="24" fill="#ffffff" />
+              </svg>
             </div>
             <div>
               <span className="text-lg font-bold bg-gradient-to-r from-emerald-600 to-teal-500 dark:from-emerald-400 dark:to-teal-300 bg-clip-text text-transparent">

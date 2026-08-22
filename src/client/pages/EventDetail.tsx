@@ -3,8 +3,9 @@ import { apiRequest } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { formatCurrency, formatDate, formatDateTime } from '../utils/formatters';
 import { MemberBadge } from '../components/MemberBadge';
-import { AddExpenseModal } from '../components/AddExpenseModal';
+import { AddExpenseModal, CATEGORIES } from '../components/AddExpenseModal';
 import { AddSettlementModal } from '../components/AddSettlementModal';
+import { Modal } from '../components/Modal';
 import {
   ArrowLeft,
   Plus,
@@ -19,6 +20,10 @@ import {
   UserPlus,
   ArrowRight,
   CheckCircle2,
+  Store,
+  Paperclip,
+  Eye,
+  Maximize2,
 } from 'lucide-react';
 
 interface EventDetailProps {
@@ -31,6 +36,9 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'expenses' | 'balances' | 'suggested' | 'activity'>('expenses');
+
+  // Lightbox Modal for Attachment
+  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
   // Modals
   const [isAddExpenseOpen, setIsAddExpenseOpen] = useState(false);
@@ -100,140 +108,146 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
     }
   };
 
-  const handleDeleteSettlement = async (settlementId: string) => {
-    if (!confirm('¿Estás seguro de eliminar este registro de pago?')) return;
-    try {
-      await apiRequest(`/events/${eventId}/settlements/${settlementId}`, { method: 'DELETE' });
-      fetchDetail();
-    } catch (err: any) {
-      alert(err.message || 'Error al eliminar pago');
-    }
-  };
-
-  const openPrefilledSettlement = (fromId: string, toId: string, amount: number) => {
-    setSettlementPrefill({ fromId, toId, amount });
-    setIsAddSettlementOpen(true);
-  };
-
   if (loading || !data) {
     return (
-      <div className="py-20 text-center text-slate-400">
+      <div className="py-12 text-center text-slate-400">
         <div className="animate-spin w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full mx-auto mb-3" />
         Cargando detalles del evento...
       </div>
     );
   }
 
-  const { event, members, expenses, settlements, activityLogs, balances, suggestedSettlements } = data;
-
-  const totalSpent = expenses.reduce((sum: number, ex: any) => sum + ex.amount, 0);
+  const { event, members, expenses, settlements, activityLogs, balanceSummary } = data;
+  const { memberBalances, suggestedSettlements, totalSpent } = balanceSummary;
 
   return (
     <div className="space-y-6 pb-16">
-      {/* Back Button & Top Actions */}
-      <div className="flex items-center justify-between">
-        <button
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" /> Volver al Dashboard
-        </button>
+      {/* Back button */}
+      <button
+        onClick={onBack}
+        className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-emerald-500 transition-colors"
+      >
+        <ArrowLeft className="w-4 h-4" /> Volver al Dashboard
+      </button>
 
-        {user?.role === 'admin' && (
-          <button
-            onClick={handleDeleteEvent}
-            className="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5"
-          >
-            <Trash2 className="w-4 h-4" /> Eliminar Evento (Admin)
-          </button>
-        )}
-      </div>
-
-      {/* Main Event Header Card */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300">
-                {event.currency}
-              </span>
-              <span className="text-xs text-slate-400 flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5" /> {formatDate(event.date)}
-              </span>
+      {/* Header Banner Card with Cover Photo */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+        {event.image_url && (
+          <div className="h-48 sm:h-64 w-full relative overflow-hidden bg-slate-950">
+            <img src={event.image_url} alt={event.name} className="w-full h-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent" />
+            <div className="absolute bottom-4 left-6 right-6 flex items-end justify-between">
+              <div>
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500 text-white shadow-md mb-2 inline-block">
+                  {event.currency}
+                </span>
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-white">{event.name}</h1>
+              </div>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
-              {event.name}
-            </h1>
-            {event.description && (
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                {event.description}
-              </p>
-            )}
-
-            {/* Member badges */}
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-slate-400 mr-1 flex items-center gap-1">
-                <Users className="w-3.5 h-3.5" /> Miembros ({members.length}):
-              </span>
-              {members.map((m: any) => (
-                <MemberBadge key={m.id} name={m.name} color={m.avatar_color} size="sm" />
-              ))}
-              <button
-                onClick={() => setIsAddMemberOpen(!isAddMemberOpen)}
-                className="p-1.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
-                title="Añadir miembro"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            {/* Quick add member input inline */}
-            {isAddMemberOpen && (
-              <form onSubmit={handleAddMember} className="mt-3 flex gap-2 max-w-sm">
-                <input
-                  type="text"
-                  required
-                  placeholder="Nombre del integrante"
-                  value={newMemberName}
-                  onChange={(e) => setNewMemberName(e.target.value)}
-                  className="px-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                />
-                <button
-                  type="submit"
-                  className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-xs rounded-lg transition-colors"
-                >
-                  Agregar
-                </button>
-              </form>
-            )}
           </div>
+        )}
 
-          {/* Stat metrics & actions */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 bg-slate-50 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-100 dark:border-slate-800">
+        <div className="p-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-100 dark:border-slate-800">
             <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">Gasto Total Acumulado</span>
-              <span className="text-2xl font-bold font-mono text-slate-900 dark:text-white">
-                {formatCurrency(totalSpent, event.currency)}
-              </span>
+              {!event.image_url && (
+                <div className="flex items-center gap-2 mb-2">
+                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300">
+                    {event.currency}
+                  </span>
+                  <span className="text-xs text-slate-400 flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5" /> {formatDate(event.date)}
+                  </span>
+                </div>
+              )}
+
+              {!event.image_url && (
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+                  {event.name}
+                </h1>
+              )}
+
+              {event.description && (
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
+                  {event.description}
+                </p>
+              )}
+
+              {/* Members row */}
+              <div className="mt-4 flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-semibold text-slate-400 mr-1 flex items-center gap-1">
+                  <Users className="w-3.5 h-3.5" /> Miembros ({members.length}):
+                </span>
+                {members.map((m: any) => (
+                  <MemberBadge key={m.id} name={m.name} color={m.avatar_color} size="sm" />
+                ))}
+
+                <button
+                  onClick={() => setIsAddMemberOpen(!isAddMemberOpen)}
+                  className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-medium flex items-center gap-1 transition-colors"
+                >
+                  <UserPlus className="w-3.5 h-3.5" /> Añadir
+                </button>
+
+                {user?.role === 'admin' && (
+                  <button
+                    onClick={handleDeleteEvent}
+                    className="ml-auto px-3 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 text-xs font-semibold flex items-center gap-1 transition-colors"
+                    title="Eliminar evento como administrador"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Eliminar Evento (Admin)
+                  </button>
+                )}
+              </div>
+
+              {/* Add member form inline */}
+              {isAddMemberOpen && (
+                <form onSubmit={handleAddMember} className="mt-3 flex gap-2 max-w-sm">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Nombre del nuevo participante..."
+                    value={newMemberName}
+                    onChange={(e) => setNewMemberName(e.target.value)}
+                    className="flex-1 px-3 py-1.5 border border-slate-300 dark:border-slate-700 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-xs rounded-lg transition-colors"
+                  >
+                    Agregar
+                  </button>
+                </form>
+              )}
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2 shrink-0">
-              <button
-                onClick={() => setIsAddExpenseOpen(true)}
-                className="flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl text-xs transition-colors shadow-sm"
-              >
-                <Plus className="w-4 h-4" /> Añadir Gasto
-              </button>
+            {/* Stat metrics & actions */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 bg-slate-50 dark:bg-slate-950/60 p-4 rounded-2xl border border-slate-100 dark:border-slate-800">
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Gasto Total Acumulado</span>
+                <span className="text-2xl font-bold font-mono text-slate-900 dark:text-white">
+                  {formatCurrency(totalSpent, event.currency)}
+                </span>
+              </div>
 
-              <button
-                onClick={() => {
-                  setSettlementPrefill({});
-                  setIsAddSettlementOpen(true);
-                }}
-                className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-800 dark:bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-xl text-xs transition-colors shadow-sm"
-              >
-                <DollarSign className="w-4 h-4 text-emerald-400" /> Registrar Pago
-              </button>
+              <div className="flex flex-col sm:flex-row gap-2 shrink-0">
+                <button
+                  onClick={() => setIsAddExpenseOpen(true)}
+                  className="flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl text-xs transition-colors shadow-sm"
+                >
+                  <Plus className="w-4 h-4" /> Añadir Gasto
+                </button>
+
+                <button
+                  onClick={() => {
+                    setSettlementPrefill({});
+                    setIsAddSettlementOpen(true);
+                  }}
+                  className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-800 dark:bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-xl text-xs transition-colors shadow-sm"
+                >
+                  <DollarSign className="w-4 h-4 text-emerald-400" /> Registrar Pago
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -297,63 +311,94 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4">
-              {expenses.map((expense: any) => (
-                <div
-                  key={expense.id}
-                  className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                          {expense.category}
-                        </span>
-                        <span className="text-xs text-slate-400">{formatDate(expense.date)}</span>
-                      </div>
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                        {expense.title}
-                      </h3>
-                      <div className="flex items-center gap-2 text-xs text-slate-500">
-                        <span>Pagado por</span>
-                        <MemberBadge name={expense.payer_name} color={expense.payer_avatar_color} size="sm" />
-                      </div>
-                    </div>
+              {expenses.map((expense: any) => {
+                const catObj = CATEGORIES.find((c) => c.id === expense.category) || CATEGORIES[5];
+                const CatIcon = catObj.icon;
 
-                    <div className="text-right">
-                      <span className="text-lg font-bold font-mono text-slate-900 dark:text-white block">
-                        {formatCurrency(expense.amount, expense.currency)}
-                      </span>
-                      <button
-                        onClick={() => handleDeleteExpense(expense.id)}
-                        className="text-xs text-slate-400 hover:text-rose-600 transition-colors mt-1 inline-flex items-center gap-1"
-                        title="Eliminar este gasto"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" /> Eliminar
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Splits summary breakdown */}
-                  <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
-                    <span className="text-[11px] font-semibold uppercase text-slate-400 block mb-2">
-                      División ({expense.split_type === 'equal' ? 'Equitativa' : expense.split_type}):
-                    </span>
-                    <div className="flex flex-wrap gap-2">
-                      {expense.splits.map((s: any) => (
-                        <div
-                          key={s.id}
-                          className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 dark:bg-slate-800/60 rounded-lg text-xs font-medium border border-slate-100 dark:border-slate-800"
-                        >
-                          <span className="text-slate-700 dark:text-slate-300">{s.member_name}:</span>
-                          <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                            ${s.amount.toFixed(2)}
+                return (
+                  <div
+                    key={expense.id}
+                    className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+                  >
+                    <div className="flex flex-col sm:flex-row items-start justify-between gap-4">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {/* Category Badge */}
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-bold text-white uppercase tracking-wider ${catObj.color}`}>
+                            <CatIcon className="w-3 h-3" /> {expense.category || 'General'}
                           </span>
+
+                          {/* Location / Store Badge if present */}
+                          {expense.location_store && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                              <Store className="w-3 h-3 text-slate-400" /> {expense.location_store}
+                            </span>
+                          )}
+
+                          <span className="text-xs text-slate-400">{formatDate(expense.date)}</span>
                         </div>
-                      ))}
+
+                        <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                          {expense.title}
+                        </h3>
+
+                        <div className="flex items-center gap-2 text-xs text-slate-500">
+                          <span>Pagado por</span>
+                          <MemberBadge name={expense.payer_name} color={expense.payer_color} size="sm" />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center sm:items-end gap-3 sm:flex-col justify-between w-full sm:w-auto">
+                        <span className="text-lg font-bold font-mono text-slate-900 dark:text-white">
+                          {formatCurrency(expense.amount, expense.currency)}
+                        </span>
+
+                        <div className="flex items-center gap-2">
+                          {/* Attachment Button / Thumbnail */}
+                          {expense.attachment_url && (
+                            <button
+                              onClick={() => setLightboxImage(expense.attachment_url)}
+                              className="px-2.5 py-1 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors border border-emerald-200 dark:border-emerald-800/60"
+                              title="Ver recibo / imagen adjunta"
+                            >
+                              <Paperclip className="w-3.5 h-3.5" /> Ver Adjunto
+                            </button>
+                          )}
+
+                          {/* Delete Expense */}
+                          <button
+                            onClick={() => handleDeleteExpense(expense.id)}
+                            className="p-1 text-slate-400 hover:text-rose-600 transition-colors"
+                            title="Eliminar este gasto"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Splits summary breakdown */}
+                    <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
+                      <span className="text-[11px] font-semibold uppercase text-slate-400 block mb-2">
+                        División ({expense.split_type === 'equal' ? 'Equitativa' : expense.split_type}):
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {expense.splits.map((s: any) => (
+                          <div
+                            key={s.id}
+                            className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 dark:bg-slate-800/60 rounded-lg text-xs font-medium border border-slate-100 dark:border-slate-800"
+                          >
+                            <span className="text-slate-700 dark:text-slate-300">{s.member_name}:</span>
+                            <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                              ${s.amount.toFixed(2)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -362,190 +407,158 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
       {/* TAB 2: BALANCES INDIVIDUALES */}
       {activeTab === 'balances' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {balances.map((b: any) => {
-            const isCreditor = b.netBalance > 0;
-            const isDebtor = b.netBalance < 0;
-
-            return (
-              <div
-                key={b.memberId}
-                className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between"
-              >
+          {memberBalances.map((m: any) => (
+            <div
+              key={m.memberId}
+              className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between"
+            >
+              <div className="flex items-center gap-3">
+                <MemberBadge name={m.memberName} color={m.avatarColor} size="md" />
                 <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <MemberBadge name={b.memberName} color={b.avatarColor} size="md" />
-                    <span
-                      className={`px-3 py-1 rounded-full text-xs font-bold font-mono ${
-                        isCreditor
-                          ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300'
-                          : isDebtor
-                          ? 'bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-                      }`}
-                    >
-                      {isCreditor ? `Le deben +${formatCurrency(b.netBalance, event.currency)}` : ''}
-                      {isDebtor ? `Debe -${formatCurrency(Math.abs(b.netBalance), event.currency)}` : ''}
-                      {!isCreditor && !isDebtor ? 'Al día (Balance $0.00)' : ''}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 dark:bg-slate-950/60 p-3 rounded-xl">
-                    <div>
-                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Total Pagado</span>
-                      <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
-                        {formatCurrency(b.totalPaid, event.currency)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Total Consumido</span>
-                      <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
-                        {formatCurrency(b.totalOwed, event.currency)}
-                      </span>
-                    </div>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">{m.memberName}</h4>
+                  <div className="text-[11px] text-slate-400 space-x-2">
+                    <span>Pagó: ${m.totalPaid.toFixed(2)}</span>
+                    <span>•</span>
+                    <span>Le tocó: ${m.totalOwed.toFixed(2)}</span>
                   </div>
                 </div>
-
-                {/* Direct Settlements history for member */}
-                {(b.totalSettledPaid > 0 || b.totalSettledReceived > 0) && (
-                  <div className="mt-3 pt-2 text-[11px] text-slate-400 flex items-center justify-between">
-                    <span>Reembolsos pagados: ${b.totalSettledPaid.toFixed(2)}</span>
-                    <span>Reembolsos recibidos: ${b.totalSettledReceived.toFixed(2)}</span>
-                  </div>
-                )}
               </div>
-            );
-          })}
+
+              <div className="text-right">
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Balance Neto</span>
+                <span
+                  className={`text-sm font-bold font-mono px-2.5 py-1 rounded-lg ${
+                    m.netBalance > 0
+                      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                      : m.netBalance < 0
+                      ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {m.netBalance > 0 ? '+' : ''}
+                  {formatCurrency(m.netBalance, event.currency)}
+                </span>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
-      {/* TAB 3: LIQUIDACIÓN SUGERIDA (MinFlow Algorithm) */}
+      {/* TAB 3: LIQUIDACIÓN SUGERIDA (MINFLOW ALGORITHM) */}
       {activeTab === 'suggested' && (
-        <div className="space-y-6">
-          <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-6">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center">
-                <Sparkles className="w-4 h-4" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Algoritmo de Minimización de Transferencias
-                </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Transacciones mínimas calculadas para saldar todas las deudas del grupo en el menor número posible de pagos directos.
-                </p>
-              </div>
+        <div className="space-y-4">
+          <div className="bg-emerald-50 dark:bg-emerald-950/40 p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 flex items-start gap-3">
+            <Sparkles className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <div className="text-xs">
+              <h4 className="font-bold text-emerald-900 dark:text-emerald-200">
+                Minimización de Transacciones (Algoritmo MinFlow)
+              </h4>
+              <p className="text-emerald-700 dark:text-emerald-400 mt-0.5">
+                El sistema ha calculado el menor número posible de transferencias para saldar todas las deudas del grupo con 100% de precisión matemática.
+              </p>
             </div>
           </div>
 
           {suggestedSettlements.length === 0 ? (
             <div className="text-center py-12 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8">
               <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">¡Todas las deudas están saldadas!</h3>
-              <p className="text-xs text-slate-400 mt-1">Nadie debe nada en este evento.</p>
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">¡Todas las deudas están saldadas!</h3>
+              <p className="text-xs text-slate-400 mt-1">Nadie debe dinero en este evento.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {suggestedSettlements.map((s: any, idx: number) => {
-                const fromMem = members.find((m: any) => m.id === s.fromMemberId);
-                const toMem = members.find((m: any) => m.id === s.toMemberId);
-
-                return (
-                  <div
-                    key={idx}
-                    className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between"
-                  >
-                    <div className="flex items-center justify-between gap-3 mb-4">
-                      <div className="flex items-center gap-2">
-                        <MemberBadge name={s.fromMemberName} color={fromMem?.avatar_color} size="sm" />
-                      </div>
-
-                      <div className="flex items-center gap-1.5 text-xs text-emerald-600 font-bold">
-                        <ArrowRight className="w-4 h-4" />
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <MemberBadge name={s.toMemberName} color={toMem?.avatar_color} size="sm" />
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-950/60 p-3 rounded-xl">
-                      <div>
-                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Monto a Saldar</span>
-                        <span className="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">
-                          {formatCurrency(s.amount, s.currency)}
-                        </span>
-                      </div>
-
-                      <button
-                        onClick={() => openPrefilledSettlement(s.fromMemberId, s.toMemberId, s.amount)}
-                        className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-xs rounded-lg transition-colors shadow-xs"
-                      >
-                        Registrar Pago
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Registered direct settlements log */}
-          {settlements.length > 0 && (
-            <div className="mt-8">
-              <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-3">
-                Pagos Realizados ({settlements.length})
-              </h4>
-              <div className="space-y-2">
-                {settlements.map((st: any) => (
-                  <div
-                    key={st.id}
-                    className="flex items-center justify-between p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs"
-                  >
+            <div className="grid grid-cols-1 gap-3">
+              {suggestedSettlements.map((s: any, idx: number) => (
+                <div
+                  key={idx}
+                  className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                >
+                  <div className="flex items-center gap-3">
+                    <MemberBadge name={s.fromMemberName} color={s.fromAvatarColor} size="md" />
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">{st.from_member_name}</span>
-                      <span className="text-slate-400">pagó a</span>
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">{st.to_member_name}</span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                        {formatCurrency(st.amount, st.currency)}
-                      </span>
-                      <button
-                        onClick={() => handleDeleteSettlement(st.id)}
-                        className="text-slate-400 hover:text-rose-600 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <span className="font-semibold text-xs text-slate-800 dark:text-slate-200">{s.fromMemberName}</span>
+                      <ArrowRight className="w-4 h-4 text-slate-400" />
+                      <MemberBadge name={s.toMemberName} color={s.toAvatarColor} size="md" />
+                      <span className="font-semibold text-xs text-slate-800 dark:text-slate-200">{s.toMemberName}</span>
                     </div>
                   </div>
-                ))}
-              </div>
+
+                  <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+                    <span className="text-base font-bold font-mono text-emerald-600 dark:text-emerald-400">
+                      {formatCurrency(s.amount, event.currency)}
+                    </span>
+
+                    <button
+                      onClick={() => {
+                        setSettlementPrefill({
+                          fromId: s.fromMemberId,
+                          toId: s.toMemberId,
+                          amount: s.amount,
+                        });
+                        setIsAddSettlementOpen(true);
+                      }}
+                      className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl text-xs transition-colors shadow-xs"
+                    >
+                      Registrar Pago
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>
       )}
 
-      {/* TAB 4: ACTIVIDAD */}
+      {/* TAB 4: ACTIVIDAD & HISTORIAL DE PAGOS */}
       {activeTab === 'activity' && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-xs">
-          <div className="space-y-4">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2">Historial de Cambios y Pagos</h3>
+          <div className="space-y-3">
             {activityLogs.map((log: any) => (
-              <div key={log.id} className="flex items-start gap-3 text-xs pb-3 border-b border-slate-100 dark:border-slate-800 last:border-0 last:pb-0">
-                <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 font-bold shrink-0">
-                  {log.user_name.charAt(0).toUpperCase()}
-                </div>
-                <div>
-                  <span className="font-semibold text-slate-900 dark:text-white">{log.user_name} </span>
+              <div key={log.id} className="flex items-start gap-3 text-xs pb-3 border-b border-slate-100 dark:border-slate-800/60 last:border-0">
+                <div className="w-2 h-2 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
+                <div className="flex-1">
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">{log.user_name} </span>
                   <span className="text-slate-600 dark:text-slate-400">{log.action}</span>
-                  <span className="block text-[10px] text-slate-400 mt-0.5">{formatDateTime(log.created_at)}</span>
                 </div>
+                <span className="text-[10px] text-slate-400 shrink-0">{formatDateTime(log.created_at)}</span>
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {/* Add Expense Modal */}
+      {/* Lightbox Modal for Full Image View */}
+      {lightboxImage && (
+        <Modal isOpen={!!lightboxImage} onClose={() => setLightboxImage(null)} title="Comprobante / Recibo Adjunto" maxWidth="xl">
+          <div className="space-y-4 text-center">
+            {lightboxImage.startsWith('data:image') || lightboxImage.match(/\.(jpeg|jpg|gif|png|webp|svg)$/i) ? (
+              <div className="max-h-[75vh] overflow-auto rounded-xl bg-slate-950 p-2 border border-slate-800 flex items-center justify-center">
+                <img src={lightboxImage} alt="Comprobante" className="max-w-full max-h-[70vh] object-contain rounded-lg shadow-2xl" />
+              </div>
+            ) : (
+              <div className="p-8 bg-slate-900 rounded-xl text-white">
+                <Paperclip className="w-12 h-12 text-emerald-400 mx-auto mb-3" />
+                <p className="text-sm font-semibold">Documento adjunto en PDF / archivo</p>
+                <a
+                  href={lightboxImage}
+                  download="comprobante"
+                  className="mt-4 inline-block px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl font-bold text-xs shadow-lg"
+                >
+                  Descargar Archivo
+                </a>
+              </div>
+            )}
+            <button
+              onClick={() => setLightboxImage(null)}
+              className="w-full py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 font-semibold rounded-xl text-xs"
+            >
+              Cerrar
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Modals */}
       {isAddExpenseOpen && (
         <AddExpenseModal
           isOpen={isAddExpenseOpen}
@@ -557,7 +570,6 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
         />
       )}
 
-      {/* Add Settlement Modal */}
       {isAddSettlementOpen && (
         <AddSettlementModal
           isOpen={isAddSettlementOpen}
@@ -565,9 +577,9 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
           eventId={eventId}
           currency={event.currency}
           members={members}
-          initialFromId={settlementPrefill.fromId}
-          initialToId={settlementPrefill.toId}
-          initialAmount={settlementPrefill.amount}
+          prefillFromId={settlementPrefill.fromId}
+          prefillToId={settlementPrefill.toId}
+          prefillAmount={settlementPrefill.amount}
           onSettlementAdded={fetchDetail}
         />
       )}

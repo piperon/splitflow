@@ -46,6 +46,7 @@ export async function initDatabase() {
       description TEXT,
       currency TEXT NOT NULL DEFAULT 'USD',
       date TEXT NOT NULL,
+      image_url TEXT,
       created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -66,6 +67,8 @@ export async function initDatabase() {
       amount REAL NOT NULL,
       currency TEXT NOT NULL,
       category TEXT DEFAULT 'General',
+      location_store TEXT,
+      attachment_url TEXT,
       date TEXT NOT NULL,
       payer_id TEXT NOT NULL REFERENCES event_members(id) ON DELETE CASCADE,
       split_type TEXT NOT NULL DEFAULT 'equal',
@@ -104,22 +107,27 @@ export async function initDatabase() {
     );
   `);
 
+  // Migrations for existing DB tables
+  try { await db.exec('ALTER TABLE events ADD COLUMN image_url TEXT;'); } catch (_) {}
+  try { await db.exec('ALTER TABLE expenses ADD COLUMN location_store TEXT;'); } catch (_) {}
+  try { await db.exec('ALTER TABLE expenses ADD COLUMN attachment_url TEXT;'); } catch (_) {}
+
   await seedInitialAdmin();
 }
 
 async function seedInitialAdmin() {
   const db = await getDb();
-  const existingPipe = await db.get('SELECT id FROM users WHERE username = ?', 'pipe');
-  if (!existingPipe) {
+  const admin = await db.get(`SELECT * FROM users WHERE username = 'pipe'`);
+
+  if (!admin) {
     const salt = bcrypt.genSaltSync(10);
     const passwordHash = bcrypt.hashSync('12345', salt);
-    const pipeId = 'usr_pipe_admin_001';
 
+    const pipeId = 'usr_pipe_admin';
     await db.run(
       `INSERT INTO users (id, username, name, password_hash, role, avatar_color) VALUES (?, ?, ?, ?, ?, ?)`,
       [pipeId, 'pipe', 'Pipe (Admin)', passwordHash, 'admin', '#10b981']
     );
-
     console.log('✅ Mandatory seed user initialized: pipe / 12345 (admin)');
   }
 }

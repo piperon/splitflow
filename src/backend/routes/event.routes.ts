@@ -67,7 +67,7 @@ router.get('/', async (req: AuthRequest, res: Response) => {
 // POST /api/events
 router.post('/', async (req: AuthRequest, res: Response) => {
   try {
-    const { name, description, currency, date, members } = req.body;
+    const { name, description, currency, date, image_url, members } = req.body;
 
     if (!name || name.trim() === '') {
       return res.status(400).json({ error: 'El nombre del evento es obligatorio' });
@@ -79,8 +79,8 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     const eventCurrency = currency || 'USD';
 
     await db.run(
-      `INSERT INTO events (id, name, description, currency, date, created_by) VALUES (?, ?, ?, ?, ?, ?)`,
-      [eventId, name.trim(), description || '', eventCurrency, eventDate, req.user!.id]
+      `INSERT INTO events (id, name, description, currency, date, image_url, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [eventId, name.trim(), description || '', eventCurrency, eventDate, image_url || null, req.user!.id]
     );
 
     const currentUser = await db.get('SELECT name, avatar_color FROM users WHERE id = ?', req.user!.id);
@@ -98,29 +98,25 @@ router.post('/', async (req: AuthRequest, res: Response) => {
       if (!cleanName) continue;
 
       const mId = `mem_${Date.now()}_${Math.random().toString(36).substring(2, 7)}_${idx}`;
-      let linkedUserId = null;
-      let mColor = colors[idx % colors.length];
-
-      if (cleanName.toLowerCase() === currentUser?.name.toLowerCase()) {
-        linkedUserId = req.user!.id;
-        mColor = currentUser?.avatar_color || mColor;
-      } else {
-        const matchUser = await db.get('SELECT id, avatar_color FROM users WHERE LOWER(name) = LOWER(?)', cleanName);
-        if (matchUser) {
-          linkedUserId = matchUser.id;
-          mColor = matchUser.avatar_color || mColor;
-        }
-      }
+      const isUser = cleanName.toLowerCase() === currentUser?.name.toLowerCase();
+      const userId = isUser ? req.user!.id : null;
+      const avatarColor = colors[idx % colors.length];
 
       await db.run(
         `INSERT INTO event_members (id, event_id, name, user_id, avatar_color) VALUES (?, ?, ?, ?, ?)`,
-        [mId, eventId, cleanName, linkedUserId, mColor]
+        [mId, eventId, cleanName, userId, avatarColor]
       );
     }
 
-    await logActivity(eventId, req.user!.name, `creó el evento "${name.trim()}"`);
+    await logActivity(eventId, currentUser?.name || req.user!.name, `creó el evento "${name.trim()}"`);
 
-    return res.status(201).json({ id: eventId, message: 'Evento creado exitosamente' });
+    const createdEvent = await db.get('SELECT * FROM events WHERE id = ?', eventId);
+    const createdMembers = await db.all('SELECT * FROM event_members WHERE event_id = ?', eventId);
+
+    return res.status(201).json({
+      ...createdEvent,
+      members: createdMembers,
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -132,49 +128,36 @@ router.get('/:id', async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
     const db = await getDb();
 
-    const event = await db.get(
-      `SELECT e.*, u.name as creator_name FROM events e LEFT JOIN users u ON e.created_by = u.id WHERE e.id = ?`,
-      id
-    );
-
+    const event = await db.get('SELECT * FROM events WHERE id = ?', id);
     if (!event) {
       return res.status(404).json({ error: 'Evento no encontrado' });
     }
 
-    const members = await db.all('SELECT * FROM event_members WHERE event_id = ? ORDER BY created_at ASC', id);
-
+    const members = await db.all('SELECT * FROM event_members WHERE event_id = ?', id);
     const expenses = await db.all(
-      `SELECT ex.*, 
-              pm.name as payer_name,
-              pm.avatar_color as payer_avatar_color,
-              u.name as creator_name
-       FROM expenses ex
-       JOIN event_members pm ON ex.payer_id = pm.id
-       LEFT JOIN users u ON ex.created_by = u.id
-       WHERE ex.event_id = ?
-       ORDER BY ex.date DESC, ex.created_at DESC`,
+      `SELECT exp.*, m.name as payer_name, m.avatar_color as payer_color
+       FROM expenses exp
+       JOIN event_members m ON exp.payer_id = m.id
+       WHERE exp.event_id = ?
+       ORDER BY exp.date DESC, exp.created_at DESC`,
       id
     );
 
-    const expensesWithSplits = [];
     for (const exp of expenses) {
       const splits = await db.all(
-        `SELECT es.*, em.name as member_name
+        `SELECT es.*, m.name as member_name
          FROM expense_splits es
-         JOIN event_members em ON es.member_id = em.id
+         JOIN event_members m ON es.member_id = m.id
          WHERE es.expense_id = ?`,
         exp.id
       );
-      expensesWithSplits.push({
-        ...exp,
-        splits,
-      });
+      exp.splits = splits;
     }
 
     const settlements = await db.all(
       `SELECT s.*, 
-              fm.name as from_member_name,
-              tm.name as to_member_name
+              fm.name as from_member_name, fm.avatar_color as from_member_color,
+              tm.name as to_member_name, tm.avatar_color as to_member_color
        FROM settlements s
        JOIN event_members fm ON s.from_member_id = fm.id
        JOIN event_members tm ON s.to_member_id = tm.id
@@ -183,70 +166,21 @@ router.get('/:id', async (req: AuthRequest, res: Response) => {
       id
     );
 
-    const activityLogs = await db.all('SELECT * FROM activity_logs WHERE event_id = ? ORDER BY created_at DESC LIMIT 50', id);
+    const activityLogs = await db.all(
+      'SELECT * FROM activity_logs WHERE event_id = ? ORDER BY created_at DESC LIMIT 50',
+      id
+    );
 
     const balanceSummary = await calculateEventBalances(id);
 
     return res.json({
       event,
       members,
-      expenses: expensesWithSplits,
+      expenses,
       settlements,
       activityLogs,
-      balances: balanceSummary.memberBalances,
-      suggestedSettlements: balanceSummary.suggestedSettlements,
+      balanceSummary,
     });
-  } catch (err: any) {
-    return res.status(500).json({ error: err.message });
-  }
-});
-
-// PUT /api/events/:id
-router.put('/:id', async (req: AuthRequest, res: Response) => {
-  try {
-    const { id } = req.params;
-    const { name, description, currency, date, newMemberName } = req.body;
-    const db = await getDb();
-
-    const event = await db.get('SELECT * FROM events WHERE id = ?', id);
-    if (!event) {
-      return res.status(404).json({ error: 'Evento no encontrado' });
-    }
-
-    if (name || description !== undefined || currency || date) {
-      await db.run(
-        `UPDATE events 
-         SET name = COALESCE(?, name),
-             description = COALESCE(?, description),
-             currency = COALESCE(?, currency),
-             date = COALESCE(?, date)
-         WHERE id = ?`,
-        [name?.trim() || null, description, currency || null, date || null, id]
-      );
-    }
-
-    if (newMemberName && newMemberName.trim()) {
-      const cleanName = newMemberName.trim();
-      const existing = await db.get('SELECT id FROM event_members WHERE event_id = ? AND LOWER(name) = LOWER(?)', [
-        id,
-        cleanName,
-      ]);
-      if (!existing) {
-        const mId = `mem_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-        const matchUser = await db.get('SELECT id, avatar_color FROM users WHERE LOWER(name) = LOWER(?)', cleanName);
-        const colors = ['#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b', '#06b6d4', '#64748b'];
-        const randomColor = matchUser?.avatar_color || colors[Math.floor(Math.random() * colors.length)];
-
-        await db.run(
-          `INSERT INTO event_members (id, event_id, name, user_id, avatar_color) VALUES (?, ?, ?, ?, ?)`,
-          [mId, id, cleanName, matchUser?.id || null, randomColor]
-        );
-
-        await logActivity(id, req.user!.name, `añadió a "${cleanName}" al evento`);
-      }
-    }
-
-    return res.json({ message: 'Evento actualizado correctamente' });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -258,14 +192,14 @@ router.delete('/:id', async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
     const db = await getDb();
 
-    const event = await db.get('SELECT name FROM events WHERE id = ?', id);
+    const event = await db.get('SELECT * FROM events WHERE id = ?', id);
     if (!event) {
       return res.status(404).json({ error: 'Evento no encontrado' });
     }
 
     await db.run('DELETE FROM events WHERE id = ?', id);
 
-    return res.json({ message: `Evento "${event.name}" eliminado` });
+    return res.json({ message: `Evento "${event.name}" eliminado correctamente` });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
