@@ -1,8 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Modal } from './Modal';
-import { Download, Share, PlusSquare, Smartphone, CheckCircle2, X } from 'lucide-react';
+import { Download, Share, PlusSquare, Smartphone, X } from 'lucide-react';
 
-export const PWAInstallPrompt: React.FC = () => {
+interface PWAInstallPromptProps {
+  forceOpenModal?: boolean;
+  onCloseModal?: () => void;
+}
+
+export const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({
+  forceOpenModal,
+  onCloseModal,
+}) => {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isIOS, setIsIOS] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
@@ -36,16 +44,24 @@ export const PWAInstallPrompt: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (forceOpenModal) {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+      } else {
+        setIsIOSModalOpen(true);
+      }
+    }
+  }, [forceOpenModal, deferredPrompt]);
+
   const handleInstallClick = async () => {
     if (deferredPrompt) {
-      // Android / Chrome / Edge
       deferredPrompt.prompt();
       const { outcome } = await deferredPrompt.userChoice;
       if (outcome === 'accepted') {
         setDeferredPrompt(null);
       }
-    } else if (isIOS) {
-      // iPhone / iPad modal guide
+    } else {
       setIsIOSModalOpen(true);
     }
   };
@@ -55,20 +71,22 @@ export const PWAInstallPrompt: React.FC = () => {
     localStorage.setItem('splitflow_pwa_dismissed', 'true');
   };
 
-  // If already running inside installed standalone app, don't show prompt
-  if (isStandalone) return null;
+  const handleCloseModal = () => {
+    setIsIOSModalOpen(false);
+    if (onCloseModal) onCloseModal();
+  };
 
-  // If no install prompt available and not on iOS, don't show
-  if (!deferredPrompt && !isIOS) return null;
+  // If running inside installed standalone app, don't show floating banner
+  if (isStandalone && !isIOSModalOpen) return null;
 
   return (
     <>
-      {/* Navbar Install Button & Top Banner */}
-      {!bannerDismissed && (
-        <div className="bg-emerald-500 text-white px-4 py-2 text-xs flex items-center justify-between gap-3 shadow-sm">
+      {/* Top Floating Installation Banner */}
+      {!bannerDismissed && !isStandalone && (
+        <div className="bg-emerald-500 text-white px-4 py-2.5 text-xs flex items-center justify-between gap-3 shadow-md border-b border-emerald-600">
           <div className="flex items-center gap-2 font-medium">
             <Smartphone className="w-4 h-4 shrink-0" />
-            <span>Instala <strong>SplitFlow</strong> en tu pantalla de inicio para un acceso más rápido.</span>
+            <span>Instala <strong>SplitFlow</strong> en tu teléfono Android o iPhone para usar como Web App nativa.</span>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -89,24 +107,24 @@ export const PWAInstallPrompt: React.FC = () => {
         </div>
       )}
 
-      {/* iOS Installation Instructions Modal */}
+      {/* Installation Instructions Modal (Android / iOS) */}
       {isIOSModalOpen && (
         <Modal
           isOpen={isIOSModalOpen}
-          onClose={() => setIsIOSModalOpen(false)}
-          title="Instalar SplitFlow en iPhone / iPad"
+          onClose={handleCloseModal}
+          title="Instalar SplitFlow como Web App"
           maxWidth="sm"
         >
           <div className="space-y-4 py-2">
             <div className="text-center">
-              <div className="w-12 h-12 bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 rounded-2xl flex items-center justify-center mx-auto mb-2 font-bold text-xl">
-                S
+              <div className="w-14 h-14 bg-emerald-500 text-white rounded-2xl flex items-center justify-center mx-auto mb-2 shadow-lg shadow-emerald-500/30">
+                <Smartphone className="w-7 h-7" />
               </div>
               <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                Agrega la app a tu pantalla de inicio
+                Agrega SplitFlow a tu Pantalla de Inicio
               </h4>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Sigue estos sencillos pasos en Safari para usar SplitFlow como una aplicación nativa:
+                Disfruta de una experiencia fluida tipo aplicación nativa en tu móvil:
               </p>
             </div>
 
@@ -116,9 +134,11 @@ export const PWAInstallPrompt: React.FC = () => {
                   1
                 </div>
                 <div>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">Presiona el botón Compartir</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    En iPhone / iPad (Safari):
+                  </span>
                   <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5 flex items-center gap-1">
-                    Toca el icono de compartir <Share className="w-3.5 h-3.5 text-emerald-500 inline" /> en la barra inferior de Safari.
+                    Toca el icono de compartir <Share className="w-3.5 h-3.5 text-emerald-500 inline" />, desplázate y elige <PlusSquare className="w-3.5 h-3.5 text-emerald-500 inline" /> <strong>"Agregar a inicio"</strong>.
                   </p>
                 </div>
               </div>
@@ -128,28 +148,18 @@ export const PWAInstallPrompt: React.FC = () => {
                   2
                 </div>
                 <div>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">Selecciona "Agregar al inicio"</span>
-                  <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5 flex items-center gap-1">
-                    Desplázate hacia abajo y elige <PlusSquare className="w-3.5 h-3.5 text-emerald-500 inline" /> "Agregar a inicio".
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-6 h-6 rounded-full bg-emerald-500 text-white font-bold flex items-center justify-center text-xs shrink-0 mt-0.5">
-                  3
-                </div>
-                <div>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">¡Listo!</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    En Android (Chrome / Firefox / Edge):
+                  </span>
                   <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5">
-                    Abre SplitFlow directamente desde tu pantalla de inicio sin barra de navegación.
+                    Toca el menú de 3 puntos en la esquina superior derecha y selecciona <strong>"Instalar aplicación"</strong> o <strong>"Agregar a la pantalla principal"</strong>.
                   </p>
                 </div>
               </div>
             </div>
 
             <button
-              onClick={() => setIsIOSModalOpen(false)}
+              onClick={handleCloseModal}
               className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl text-xs transition-colors shadow-xs"
             >
               Entendido

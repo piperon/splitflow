@@ -3,7 +3,16 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { MemberBadge } from './MemberBadge';
 import { ProfileModal } from './ProfileModal';
-import { Sun, Moon, LogOut, Shield, User as UserIcon, Split } from 'lucide-react';
+import { PWAInstallPrompt } from './PWAInstallPrompt';
+import {
+  Sun,
+  Moon,
+  LogOut,
+  Shield,
+  Home,
+  User as UserIcon,
+  Smartphone,
+} from 'lucide-react';
 
 interface NavbarProps {
   currentView: 'dashboard' | 'admin';
@@ -11,81 +20,108 @@ interface NavbarProps {
   onGoHome: () => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView, onGoHome }) => {
+export const Navbar: React.FC<NavbarProps> = ({
+  currentView,
+  setCurrentView,
+  onGoHome,
+}) => {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isPWAInstallOpen, setIsPWAInstallOpen] = useState(false);
 
   return (
     <>
-      <header className="sticky top-0 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          {/* Logo */}
+      <header className="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          {/* Brand Logo & App Title */}
           <div
             onClick={onGoHome}
             className="flex items-center gap-3 cursor-pointer group"
           >
-            <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center font-bold text-xl shadow-sm group-hover:bg-emerald-600 transition-colors">
-              <Split className="w-6 h-6" />
+            <div className="w-9 h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center shadow-md shadow-emerald-500/20 group-hover:scale-105 transition-transform overflow-hidden">
+              <img src="/icon.svg" alt="SplitFlow Logo" className="w-6 h-6 object-contain" />
             </div>
             <div>
-              <span className="font-bold text-lg text-slate-900 dark:text-white tracking-tight">
-                Split<span className="text-emerald-500">Flow</span>
+              <span className="text-lg font-bold bg-gradient-to-r from-emerald-600 to-teal-500 dark:from-emerald-400 dark:to-teal-300 bg-clip-text text-transparent">
+                SplitFlow
               </span>
-              <span className="hidden sm:inline-block ml-2 text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
-                v1.0
+              <span className="block text-[10px] text-slate-400 dark:text-slate-500 font-medium leading-none">
+                Gastos Compartidos
               </span>
             </div>
           </div>
 
-          {/* User actions */}
-          <div className="flex items-center gap-2 sm:gap-4">
-            {/* Theme Toggle */}
+          {/* Right Action Icons & Controls */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Install WebApp Button */}
+            <button
+              onClick={() => setIsPWAInstallOpen(true)}
+              className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1.5 text-xs font-semibold"
+              title="Instalar como WebApp"
+            >
+              <Smartphone className="w-4 h-4 text-emerald-500" />
+              <span className="hidden sm:inline">Instalar App</span>
+            </button>
+
+            {/* Dark/Light Mode Theme Toggle */}
             <button
               onClick={toggleTheme}
-              className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              title={theme === 'dark' ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro'}
+              className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
             >
-              {theme === 'dark' ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5 text-slate-700" />}
+              {theme === 'dark' ? (
+                <Sun className="w-5 h-5 text-amber-400" />
+              ) : (
+                <Moon className="w-5 h-5 text-slate-600" />
+              )}
             </button>
 
             {user && (
               <>
-                {/* Admin Button (if admin) */}
+                {/* Navigation Buttons */}
                 {user.role === 'admin' && (
                   <button
-                    onClick={() => setCurrentView(currentView === 'admin' ? 'dashboard' : 'admin')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    onClick={() =>
+                      setCurrentView(currentView === 'admin' ? 'dashboard' : 'admin')
+                    }
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 ${
                       currentView === 'admin'
-                        ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
-                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700'
+                        ? 'bg-rose-500 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                     }`}
                   >
-                    <Shield className="w-4 h-4 text-purple-500" />
-                    <span className="hidden sm:inline">Panel Admin</span>
+                    {currentView === 'admin' ? (
+                      <>
+                        <Home className="w-3.5 h-3.5" /> Inicio
+                      </>
+                    ) : (
+                      <>
+                        <Shield className="w-3.5 h-3.5" /> Admin
+                      </>
+                    )}
                   </button>
                 )}
 
-                {/* Profile Pill */}
+                {/* Profile Trigger */}
                 <button
                   onClick={() => setIsProfileOpen(true)}
-                  className="flex items-center gap-2 p-1.5 sm:px-3 sm:py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
-                  title="Gestionar mi perfil"
+                  className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  title="Editar perfil"
                 >
-                  <MemberBadge name={user.name} color={user.avatarColor} size="sm" showName={false} />
-                  <span className="hidden md:inline font-medium text-xs text-slate-800 dark:text-slate-200">
+                  <MemberBadge name={user.name} color={user.avatarColor} size="sm" />
+                  <span className="hidden md:inline text-xs font-medium max-w-[100px] truncate">
                     {user.name}
                   </span>
-                  <UserIcon className="w-4 h-4 text-slate-400 hidden sm:block" />
                 </button>
 
                 {/* Logout Button */}
                 <button
                   onClick={logout}
-                  className="p-2 rounded-lg text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                  title="Cerrar Sesión"
+                  className="p-2 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                  title="Cerrar sesión"
                 >
-                  <LogOut className="w-5 h-5" />
+                  <LogOut className="w-4 h-4" />
                 </button>
               </>
             )}
@@ -95,7 +131,18 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView, onG
 
       {/* Profile Modal */}
       {isProfileOpen && (
-        <ProfileModal isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
+        <ProfileModal
+          isOpen={isProfileOpen}
+          onClose={() => setIsProfileOpen(false)}
+        />
+      )}
+
+      {/* PWA Install Modal Trigger */}
+      {isPWAInstallOpen && (
+        <PWAInstallPrompt
+          forceOpenModal={true}
+          onCloseModal={() => setIsPWAInstallOpen(false)}
+        />
       )}
     </>
   );
