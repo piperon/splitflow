@@ -10,9 +10,9 @@ services:
     ports:
       - "3002:3002"
     environment:
-      - PORT=3002
-      - NODE_ENV=production
-      - JWT_SECRET=splitflow_qnap_nas_secret_jwt_key_2026_x892
+      - PORT=${PORT:-3002}
+      - NODE_ENV=${NODE_ENV:-production}
+      - JWT_SECRET=${JWT_SECRET:-default_jwt_secret_change_in_production}
       - DB_PATH=/app/data/splitflow.db
     volumes:
       - ./data:/app/data
