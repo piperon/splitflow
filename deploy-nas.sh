@@ -12,8 +12,7 @@ YELLOW='\033[1;33m'
 RED='\033[0;31m'
 NC='\033[0m' # No Color
 
-# Incluir rutas estándar de QNAP Container Station en el PATH
-export PATH=$PATH:/usr/local/bin:/usr/bin:/usr/local/container-station/docker/bin:/share/CACHEDEV1_DATA/.qpkg/container-station/bin:/share/CACHEDEV2_DATA/.qpkg/container-station/bin
+export PATH="/usr/local/container-station/docker/bin:/share/CACHEDEV1_DATA/.qpkg/container-station/bin:/share/CACHEDEV2_DATA/.qpkg/container-station/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
 
 DETECTED_IP=$(hostname -I 2>/dev/null | awk '{print $1}' || echo "10.54.1.2")
 NAS_IP="${NAS_IP:-$DETECTED_IP}"
@@ -26,19 +25,14 @@ cd "$APP_DIR"
 
 echo -e "${YELLOW}📁 Directorio de despliegue:${NC} $APP_DIR"
 
-# 2. Localizar binario de Docker Compose (docker-compose v1 o docker compose v2)
+# 2. Determinar si docker-compose funciona directamente o si requiere sudo
 DOCKER_COMPOSE=""
 
-if command -v docker-compose &> /dev/null; then
+if command -v docker-compose &> /dev/null && docker-compose version &> /dev/null; then
     DOCKER_COMPOSE="docker-compose"
-elif docker compose version &> /dev/null; then
-    DOCKER_COMPOSE="docker compose"
-elif command -v sudo &> /dev/null && sudo docker-compose version &> /dev/null; then
+elif command -v sudo &> /dev/null; then
     DOCKER_COMPOSE="sudo docker-compose"
-elif command -v sudo &> /dev/null && sudo docker compose version &> /dev/null; then
-    DOCKER_COMPOSE="sudo docker compose"
 else
-    # Fallback por defecto en QNAP
     DOCKER_COMPOSE="docker-compose"
 fi
 
