@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Modal } from './Modal';
 import { apiRequest } from '../utils/api';
+import { compressImageFile } from '../utils/imageCompressor';
 import {
   Calendar,
   DollarSign,
@@ -68,24 +69,29 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [compressing, setCompressing] = useState(false);
 
   const selectedCategoryObj = CATEGORIES.find((c) => c.id === category) || CATEGORIES[5];
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 8 * 1024 * 1024) {
-      setError('El archivo adjunto debe ser de máximo 8MB.');
+    if (file.size > 15 * 1024 * 1024) {
+      setError('El archivo adjunto debe ser de máximo 15MB.');
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const result = ev.target?.result as string;
-      setAttachmentUrl(result);
-    };
-    reader.readAsDataURL(file);
+    setCompressing(true);
+    try {
+      const compressedData = await compressImageFile(file);
+      setAttachmentUrl(compressedData);
+      setError('');
+    } catch (err: any) {
+      setError('Error al procesar la imagen adjunta.');
+    } finally {
+      setCompressing(false);
+    }
   };
 
   const handleToggleEqualMember = (mId: string) => {
@@ -265,7 +271,11 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
             Adjuntar Comprobante / Recibo (Cámara o Archivo)
           </label>
 
-          {attachmentUrl ? (
+          {compressing ? (
+            <div className="p-3 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-900 text-center text-xs text-slate-500 animate-pulse">
+              Optimizando foto/recibo...
+            </div>
+          ) : attachmentUrl ? (
             <div className="relative rounded-xl border border-slate-200 dark:border-slate-800 p-2 bg-slate-50 dark:bg-slate-900 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 overflow-hidden">
                 {attachmentUrl.startsWith('data:image') ? (
@@ -277,7 +287,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 )}
                 <div className="truncate">
                   <span className="text-xs font-semibold block text-slate-800 dark:text-slate-200">Archivo Adjunto Listo</span>
-                  <span className="text-[10px] text-slate-400">Comprobante guardado</span>
+                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">Comprobante procesado</span>
                 </div>
               </div>
 
@@ -529,7 +539,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
           </button>
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || compressing}
             className="px-5 py-2 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl text-xs shadow-md shadow-emerald-500/20 transition-all disabled:opacity-50"
           >
             {loading ? 'Guardando...' : 'Guardar Gasto'}

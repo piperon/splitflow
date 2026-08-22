@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Modal } from './Modal';
 import { apiRequest } from '../utils/api';
+import { compressImageFile } from '../utils/imageCompressor';
 import { useAuth } from '../context/AuthContext';
 import { Plus, X, Calendar, DollarSign, Tag, Users, Camera, Image as ImageIcon, Trash2 } from 'lucide-react';
 
@@ -24,6 +25,7 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({ isOpen, onClose, o
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [compressing, setCompressing] = useState(false);
 
   const currencies = ['USD', 'EUR', 'COP', 'MXN', 'GBP', 'ARS', 'CLP', 'BRL'];
 
@@ -36,21 +38,25 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({ isOpen, onClose, o
     { label: 'Vuelo / Viaje', url: 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=800&q=80' },
   ];
 
-  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 8 * 1024 * 1024) {
-      setError('La imagen es demasiado grande. Elige una de máximo 8MB.');
+    if (file.size > 15 * 1024 * 1024) {
+      setError('La imagen es demasiado grande. Elige una de máximo 15MB.');
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const result = event.target?.result as string;
-      setImageUrl(result);
-    };
-    reader.readAsDataURL(file);
+    setCompressing(true);
+    try {
+      const compressedData = await compressImageFile(file, 1600, 1600, 0.8);
+      setImageUrl(compressedData);
+      setError('');
+    } catch (err: any) {
+      setError('Error al procesar la imagen.');
+    } finally {
+      setCompressing(false);
+    }
   };
 
   const handleAddMemberTag = () => {
@@ -139,7 +145,11 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({ isOpen, onClose, o
             Imagen / Portada del Evento
           </label>
           
-          {imageUrl ? (
+          {compressing ? (
+            <div className="p-4 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-900 text-center text-xs text-slate-500 animate-pulse mb-2">
+              Procesando portada de evento...
+            </div>
+          ) : imageUrl ? (
             <div className="relative rounded-xl overflow-hidden h-36 group border border-slate-200 dark:border-slate-800 mb-2">
               <img src={imageUrl} alt="Portada" className="w-full h-full object-cover" />
               <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
@@ -309,7 +319,7 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({ isOpen, onClose, o
           </button>
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || compressing}
             className="px-5 py-2 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl text-xs shadow-md shadow-emerald-500/20 transition-all disabled:opacity-50"
           >
             {loading ? 'Creando...' : 'Crear Evento'}

@@ -18,7 +18,9 @@ app.use(cors({
   credentials: true,
 }));
 
-app.use(express.json());
+// Increase JSON and URLEncoded body parser limits to 50MB to support photo & receipt attachments
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.use(cookieParser());
 
 // Healthcheck Endpoint
@@ -58,10 +60,10 @@ const PORT = ENV.PORT;
 
 // Initialize Database & Start Server
 initDatabase().then(() => {
-  app.listen(PORT, '0.0.0.0', () => {
+  app.listen(PORT, () => {
     console.log(`🚀 SplitFlow Server running on port ${PORT}`);
     console.log(`📡 Healthcheck available at http://localhost:${PORT}/api/health`);
   });
 }).catch((err) => {
-  console.error('❌ Database initialization error:', err);
+  console.error('❌ Failed to initialize database:', err);
 });
