@@ -25,15 +25,22 @@ export async function calculateEventBalances(eventId: string) {
 
   // 1. Fetch event currency
   const event = await db.get<{ currency: string }>('SELECT currency FROM events WHERE id = ?', eventId);
-  const currency = event?.currency || 'USD';
+  const currency = event?.currency || 'COP';
 
-  // 2. Fetch members
+  // 2. Fetch total spent in this event
+  const totalSpentResult = await db.get<{ total: number }>(
+    'SELECT COALESCE(SUM(amount), 0) as total FROM expenses WHERE event_id = ?',
+    eventId
+  );
+  const totalSpent = totalSpentResult?.total || 0;
+
+  // 3. Fetch members
   const members = await db.all<{ id: string; name: string; avatar_color?: string }[]>(
     'SELECT id, name, avatar_color FROM event_members WHERE event_id = ?',
     eventId
   );
 
-  // 3. Initialize balances
+  // 4. Initialize balances
   const balancesMap: Record<string, MemberBalance> = {};
   for (const m of members) {
     balancesMap[m.id] = {
@@ -48,7 +55,7 @@ export async function calculateEventBalances(eventId: string) {
     };
   }
 
-  // 4. Calculate total paid per member from expenses
+  // 5. Calculate total paid per member from expenses
   const expensePayments = await db.all<{ payer_id: string; total: number }[]>(
     `SELECT payer_id, SUM(amount) as total FROM expenses WHERE event_id = ? GROUP BY payer_id`,
     eventId
@@ -56,11 +63,11 @@ export async function calculateEventBalances(eventId: string) {
 
   for (const ep of expensePayments) {
     if (balancesMap[ep.payer_id]) {
-      balancesMap[ep.payer_id].totalPaid = ep.total;
+      balancesMap[ep.payer_id].totalPaid = ep.total || 0;
     }
   }
 
-  // 5. Calculate total assigned per member from expense_splits
+  // 6. Calculate total assigned per member from expense_splits
   const expenseSplits = await db.all<{ member_id: string; total: number }[]>(
     `SELECT es.member_id, SUM(es.amount) as total
      FROM expense_splits es
@@ -72,11 +79,11 @@ export async function calculateEventBalances(eventId: string) {
 
   for (const es of expenseSplits) {
     if (balancesMap[es.member_id]) {
-      balancesMap[es.member_id].totalOwed = es.total;
+      balancesMap[es.member_id].totalOwed = es.total || 0;
     }
   }
 
-  // 6. Calculate settlements paid/received
+  // 7. Calculate settlements paid/received
   const settlementsPaid = await db.all<{ from_member_id: string; total: number }[]>(
     `SELECT from_member_id, SUM(amount) as total FROM settlements WHERE event_id = ? GROUP BY from_member_id`,
     eventId
@@ -84,7 +91,7 @@ export async function calculateEventBalances(eventId: string) {
 
   for (const sp of settlementsPaid) {
     if (balancesMap[sp.from_member_id]) {
-      balancesMap[sp.from_member_id].totalSettledPaid = sp.total;
+      balancesMap[sp.from_member_id].totalSettledPaid = sp.total || 0;
     }
   }
 
@@ -95,11 +102,11 @@ export async function calculateEventBalances(eventId: string) {
 
   for (const sr of settlementsReceived) {
     if (balancesMap[sr.to_member_id]) {
-      balancesMap[sr.to_member_id].totalSettledReceived = sr.total;
+      balancesMap[sr.to_member_id].totalSettledReceived = sr.total || 0;
     }
   }
 
-  // 7. Calculate net balances
+  // 8. Calculate net balances
   const memberBalancesList: MemberBalance[] = [];
   const debtors: { memberId: string; name: string; amountOwed: number }[] = [];
   const creditors: { memberId: string; name: string; amountCredited: number }[] = [];
@@ -117,7 +124,7 @@ export async function calculateEventBalances(eventId: string) {
     }
   }
 
-  // 8. MinFlow algorithm to compute simplified settlements
+  // 9. MinFlow algorithm to compute simplified settlements
   const suggestedSettlements: SuggestedSettlement[] = [];
 
   let dIdx = 0;
@@ -158,6 +165,7 @@ export async function calculateEventBalances(eventId: string) {
   return {
     memberBalances: memberBalancesList,
     suggestedSettlements,
+    totalSpent,
     currency,
   };
 }

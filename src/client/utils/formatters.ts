@@ -1,51 +1,49 @@
-export function formatCurrency(amount: number, currency: string = 'USD'): string {
+export function formatCurrency(amount: number | null | undefined, currency = 'COP'): string {
+  const numericVal = typeof amount === 'number' && !isNaN(amount) ? amount : (parseFloat(amount as any) || 0);
+
+  const curr = currency || 'COP';
+
   try {
-    const symbolMap: Record<string, string> = {
-      USD: '$',
-      EUR: '€',
-      GBP: '£',
-      COP: '$',
-      MXN: '$',
-      ARS: '$',
-      CLP: '$',
-      BRL: 'R$',
-    };
-
-    const symbol = symbolMap[currency.toUpperCase()] || '$';
-    const formatted = new Intl.NumberFormat('es-ES', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(Math.abs(amount));
-
-    return `${amount < 0 ? '-' : ''}${symbol}${formatted} ${currency.toUpperCase()}`;
-  } catch (e) {
-    return `${amount < 0 ? '-' : ''}$${Math.abs(amount).toFixed(2)} ${currency}`;
+    return new Intl.NumberFormat('es-CO', {
+      style: 'currency',
+      currency: curr,
+      minimumFractionDigits: curr === 'COP' ? 0 : 2,
+      maximumFractionDigits: curr === 'COP' ? 0 : 2,
+    }).format(numericVal);
+  } catch (_) {
+    return `$${numericVal.toFixed(curr === 'COP' ? 0 : 2)} ${curr}`;
   }
 }
 
 export function formatDate(dateString: string): string {
+  if (!dateString) return '';
   try {
-    const date = new Date(dateString);
-    return new Intl.DateTimeFormat('es-ES', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    }).format(date);
-  } catch (e) {
+    const parts = dateString.split('-');
+    if (parts.length === 3) {
+      const date = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+      return new Intl.DateTimeFormat('es-CO', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(date);
+    }
+    return dateString;
+  } catch (_) {
     return dateString;
   }
 }
 
-export function formatDateTime(dateString: string): string {
+export function formatDateTime(dateTimeString: string): string {
+  if (!dateTimeString) return '';
   try {
-    const date = new Date(dateString);
-    return new Intl.DateTimeFormat('es-ES', {
+    const date = new Date(dateTimeString);
+    return new Intl.DateTimeFormat('es-CO', {
       day: 'numeric',
       month: 'short',
       hour: '2-digit',
       minute: '2-digit',
     }).format(date);
-  } catch (e) {
-    return dateString;
+  } catch (_) {
+    return dateTimeString;
   }
 }

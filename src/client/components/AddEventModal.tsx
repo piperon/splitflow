@@ -15,7 +15,7 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({ isOpen, onClose, o
   const { user } = useAuth();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [currency, setCurrency] = useState('USD');
+  const [currency, setCurrency] = useState('COP');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [imageUrl, setImageUrl] = useState('');
   
@@ -27,7 +27,7 @@ export const AddEventModal: React.FC<AddEventModalProps> = ({ isOpen, onClose, o
   const [loading, setLoading] = useState(false);
   const [compressing, setCompressing] = useState(false);
 
-  const currencies = ['USD', 'EUR', 'COP', 'MXN', 'GBP', 'ARS', 'CLP', 'BRL'];
+  const currencies = ['COP', 'USD', 'EUR', 'MXN', 'GBP', 'ARS', 'CLP', 'BRL'];
 
   // Preset Event Covers
   const presetCovers = [

@@ -44,7 +44,7 @@ export async function initDatabase() {
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       description TEXT,
-      currency TEXT NOT NULL DEFAULT 'USD',
+      currency TEXT NOT NULL DEFAULT 'COP',
       date TEXT NOT NULL,
       image_url TEXT,
       created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
