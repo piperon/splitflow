@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Production build output
+dist/
+
+# SQLite Database & Storage (Keep directory, exclude database binary files)
+data/*.db
+data/*.db-wal
+data/*.db-shm
+!data/.gitkeep
+
+# Environment variables
+.env
+
+# System & IDE files
+.DS_Store
+Thumbs.db
+*.log

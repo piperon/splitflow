@@ -1,0 +1,31 @@
+version: '3.8'
+
+services:
+  splitflow:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: splitflow_app
+    restart: unless-stopped
+    ports:
+      - "3002:3002"
+    environment:
+      - PORT=3002
+      - NODE_ENV=production
+      - JWT_SECRET=splitflow_qnap_nas_secret_jwt_key_2026_x892
+      - DB_PATH=/app/data/splitflow.db
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3002/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          memory: 64M

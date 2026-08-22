@@ -1,0 +1,125 @@
+import sqlite3 from 'sqlite3';
+import { open, Database } from 'sqlite';
+import fs from 'fs';
+import path from 'path';
+import bcrypt from 'bcryptjs';
+import { ENV } from '../config/env';
+
+let dbInstance: Database | null = null;
+
+export async function getDb(): Promise<Database> {
+  if (dbInstance) return dbInstance;
+
+  const dbDir = path.dirname(ENV.DB_PATH);
+  if (!fs.existsSync(dbDir)) {
+    fs.mkdirSync(dbDir, { recursive: true });
+  }
+
+  dbInstance = await open({
+    filename: ENV.DB_PATH,
+    driver: sqlite3.Database,
+  });
+
+  await dbInstance.exec('PRAGMA journal_mode = WAL;');
+  await dbInstance.exec('PRAGMA foreign_keys = ON;');
+
+  return dbInstance;
+}
+
+export async function initDatabase() {
+  const db = await getDb();
+
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      username TEXT UNIQUE NOT NULL,
+      name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'user',
+      avatar_color TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS events (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      date TEXT NOT NULL,
+      created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS event_members (
+      id TEXT PRIMARY KEY,
+      event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      avatar_color TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS expenses (
+      id TEXT PRIMARY KEY,
+      event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      amount REAL NOT NULL,
+      currency TEXT NOT NULL,
+      category TEXT DEFAULT 'General',
+      date TEXT NOT NULL,
+      payer_id TEXT NOT NULL REFERENCES event_members(id) ON DELETE CASCADE,
+      split_type TEXT NOT NULL DEFAULT 'equal',
+      created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS expense_splits (
+      id TEXT PRIMARY KEY,
+      expense_id TEXT NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+      member_id TEXT NOT NULL REFERENCES event_members(id) ON DELETE CASCADE,
+      amount REAL NOT NULL,
+      percentage REAL,
+      shares REAL
+    );
+
+    CREATE TABLE IF NOT EXISTS settlements (
+      id TEXT PRIMARY KEY,
+      event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      from_member_id TEXT NOT NULL REFERENCES event_members(id) ON DELETE CASCADE,
+      to_member_id TEXT NOT NULL REFERENCES event_members(id) ON DELETE CASCADE,
+      amount REAL NOT NULL,
+      currency TEXT NOT NULL,
+      date TEXT NOT NULL,
+      notes TEXT,
+      created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS activity_logs (
+      id TEXT PRIMARY KEY,
+      event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      user_name TEXT NOT NULL,
+      action TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  await seedInitialAdmin();
+}
+
+async function seedInitialAdmin() {
+  const db = await getDb();
+  const existingPipe = await db.get('SELECT id FROM users WHERE username = ?', 'pipe');
+  if (!existingPipe) {
+    const salt = bcrypt.genSaltSync(10);
+    const passwordHash = bcrypt.hashSync('12345', salt);
+    const pipeId = 'usr_pipe_admin_001';
+
+    await db.run(
+      `INSERT INTO users (id, username, name, password_hash, role, avatar_color) VALUES (?, ?, ?, ?, ?, ?)`,
+      [pipeId, 'pipe', 'Pipe (Admin)', passwordHash, 'admin', '#10b981']
+    );
+
+    console.log('✅ Mandatory seed user initialized: pipe / 12345 (admin)');
+  }
+}
