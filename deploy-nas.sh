@@ -15,7 +15,6 @@ NC='\033[0m' # No Color
 # Incluir rutas estándar de QNAP Container Station en el PATH
 export PATH=$PATH:/usr/local/bin:/usr/bin:/usr/local/container-station/docker/bin:/share/CACHEDEV1_DATA/.qpkg/container-station/bin:/share/CACHEDEV2_DATA/.qpkg/container-station/bin
 
-# Detectar IP del servidor
 DETECTED_IP=$(hostname -I 2>/dev/null | awk '{print $1}' || echo "10.54.1.2")
 NAS_IP="${NAS_IP:-$DETECTED_IP}"
 
@@ -27,39 +26,23 @@ cd "$APP_DIR"
 
 echo -e "${YELLOW}📁 Directorio de despliegue:${NC} $APP_DIR"
 
-# 2. Localizar binario de Docker y Docker Compose (Prueba directa vs sudo)
-DOCKER_BIN=""
-if command -v docker &> /dev/null; then
-    DOCKER_BIN=$(command -v docker)
-elif [ -f /usr/local/container-station/docker/bin/docker ]; then
-    DOCKER_BIN="/usr/local/container-station/docker/bin/docker"
-elif [ -f /share/CACHEDEV1_DATA/.qpkg/container-station/bin/docker ]; then
-    DOCKER_BIN="/share/CACHEDEV1_DATA/.qpkg/container-station/bin/docker"
-fi
-
-if [ -z "$DOCKER_BIN" ]; then
-    echo -e "${RED}❌ Error: No se encontró el binario de Docker en el NAS.${NC}"
-    echo "Asegúrate de tener instalado y activo 'Container Station' en QNAP."
-    exit 1
-fi
-
-# Determinar si requiere sudo o si docker funciona directamente
+# 2. Localizar binario de Docker Compose (docker-compose v1 o docker compose v2)
 DOCKER_COMPOSE=""
 
-if $DOCKER_BIN compose version &> /dev/null; then
-    DOCKER_COMPOSE="$DOCKER_BIN compose"
-elif command -v docker-compose &> /dev/null; then
+if command -v docker-compose &> /dev/null; then
     DOCKER_COMPOSE="docker-compose"
-elif sudo env "PATH=$PATH" $DOCKER_BIN compose version &> /dev/null; then
-    DOCKER_COMPOSE="sudo env \"PATH=$PATH\" $DOCKER_BIN compose"
-elif sudo env "PATH=$PATH" docker-compose version &> /dev/null; then
-    DOCKER_COMPOSE="sudo env \"PATH=$PATH\" docker-compose"
+elif docker compose version &> /dev/null; then
+    DOCKER_COMPOSE="docker compose"
+elif command -v sudo &> /dev/null && sudo docker-compose version &> /dev/null; then
+    DOCKER_COMPOSE="sudo docker-compose"
+elif command -v sudo &> /dev/null && sudo docker compose version &> /dev/null; then
+    DOCKER_COMPOSE="sudo docker compose"
 else
-    # Fallback genérico
-    DOCKER_COMPOSE="$DOCKER_BIN compose"
+    # Fallback por defecto en QNAP
+    DOCKER_COMPOSE="docker-compose"
 fi
 
-echo -e "${GREEN}✓ Comando Docker detectado: ${DOCKER_COMPOSE}${NC}"
+echo -e "${GREEN}✓ Comando Docker Compose detectado: ${DOCKER_COMPOSE}${NC}"
 
 # 3. Crear directorio de datos persistente
 echo -e "\n${YELLOW}💾 Preparando directorio de datos persistente en ./data...${NC}"
@@ -87,11 +70,11 @@ fi
 
 # 5. Detener contenedores previos
 echo -e "\n${YELLOW}🛑 Deteniendo instancias anteriores de SplitFlow...${NC}"
-eval "$DOCKER_COMPOSE down --remove-orphans" || true
+$DOCKER_COMPOSE down --remove-orphans || true
 
 # 6. Construir e iniciar contenedores
 echo -e "\n${YELLOW}🔨 Reconstruyendo e iniciando contenedores (${DOCKER_COMPOSE} up -d --build)...${NC}"
-eval "$DOCKER_COMPOSE up -d --build"
+$DOCKER_COMPOSE up -d --build
 
 # 7. Healthcheck
 echo -e "\n${YELLOW}⏳ Esperando que el servicio responda en http://localhost:3002/api/health...${NC}"
