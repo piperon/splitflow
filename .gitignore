@@ -15,7 +15,8 @@ data/*.db-shm
 .env.local
 .env.production
 
-# Local deployment sync scripts containing infrastructure credentials
+# Local deployment sync scripts containing NAS credentials & IP (IGNORED FROM GIT)
+deploy-to-nas.sh
 sync-to-nas.sh
 *.secret.sh
 
