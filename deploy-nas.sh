@@ -25,15 +25,30 @@ cd "$APP_DIR"
 
 echo -e "${YELLOW}📁 Directorio de despliegue:${NC} $APP_DIR"
 
-# 2. Determinar si docker-compose funciona directamente o si requiere sudo
-DOCKER_COMPOSE=""
+# 2. Localizar la ruta absoluta del ejecutable de Docker Compose en QNAP
+COMPOSE_BIN=""
 
-if command -v docker-compose &> /dev/null && docker-compose version &> /dev/null; then
-    DOCKER_COMPOSE="docker-compose"
-elif command -v sudo &> /dev/null; then
-    DOCKER_COMPOSE="sudo docker-compose"
+if [ -f /usr/local/container-station/docker/bin/docker-compose ]; then
+    COMPOSE_BIN="/usr/local/container-station/docker/bin/docker-compose"
+elif [ -f /share/CACHEDEV1_DATA/.qpkg/container-station/bin/docker-compose ]; then
+    COMPOSE_BIN="/share/CACHEDEV1_DATA/.qpkg/container-station/bin/docker-compose"
+elif [ -f /share/CACHEDEV2_DATA/.qpkg/container-station/bin/docker-compose ]; then
+    COMPOSE_BIN="/share/CACHEDEV2_DATA/.qpkg/container-station/bin/docker-compose"
+elif command -v docker-compose &> /dev/null; then
+    COMPOSE_BIN=$(command -v docker-compose)
+elif [ -f /usr/local/container-station/docker/bin/docker ]; then
+    COMPOSE_BIN="/usr/local/container-station/docker/bin/docker compose"
+elif [ -f /share/CACHEDEV1_DATA/.qpkg/container-station/bin/docker ]; then
+    COMPOSE_BIN="/share/CACHEDEV1_DATA/.qpkg/container-station/bin/docker compose"
 else
-    DOCKER_COMPOSE="docker-compose"
+    COMPOSE_BIN="docker-compose"
+fi
+
+# Determinar si requiere sudo con la ruta absoluta
+if command -v sudo &> /dev/null; then
+    DOCKER_COMPOSE="sudo $COMPOSE_BIN"
+else
+    DOCKER_COMPOSE="$COMPOSE_BIN"
 fi
 
 echo -e "${GREEN}✓ Comando Docker Compose detectado: ${DOCKER_COMPOSE}${NC}"
