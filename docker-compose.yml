@@ -18,6 +18,9 @@ services:
       - ADMIN_INITIAL_PASSWORD=${ADMIN_INITIAL_PASSWORD:-}
       # Opcional: orígenes permitidos por CORS, separados por coma (para front en otro dominio).
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
+      # Cookie de sesión `secure`: déjalo en false si sirves por HTTP plano (NAS/LAN).
+      # Ponlo en true SOLO si accedes por HTTPS, o la sesión no persistirá.
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
       - DB_PATH=/app/data/splitflow.db
     volumes:
       - ./data:/app/data

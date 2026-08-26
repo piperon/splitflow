@@ -54,4 +54,9 @@ export const ENV = {
   NODE_ENV,
   // Contraseña inicial del admin sembrado. Si no se define, se genera una aleatoria.
   ADMIN_INITIAL_PASSWORD: process.env.ADMIN_INITIAL_PASSWORD || '',
+  // Marca la cookie de sesión como `secure` (solo se envía por HTTPS).
+  // Debe ser false cuando se sirve por HTTP plano (ej. NAS en LAN sin TLS),
+  // de lo contrario el navegador descarta la cookie y la sesión no persiste.
+  // Poner en 'true' solo si la app está detrás de HTTPS.
+  COOKIE_SECURE: process.env.COOKIE_SECURE === 'true',
 };

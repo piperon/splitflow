@@ -13,8 +13,12 @@ const MIN_PASSWORD_LENGTH = 8;
 function setAuthCookie(res: Response, token: string) {
   res.cookie('token', token, {
     httpOnly: true,
-    secure: ENV.NODE_ENV === 'production',
-    sameSite: 'strict',
+    // `secure` solo cuando hay HTTPS (COOKIE_SECURE=true). Sobre HTTP plano debe ser
+    // false o el navegador descarta la cookie y la sesión no sobrevive a un refresh.
+    secure: ENV.COOKIE_SECURE,
+    // 'lax' permite que la cookie viaje en navegaciones same-site (recargas, enlaces),
+    // manteniendo la protección CSRF frente a envíos cross-site.
+    sameSite: 'lax',
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 }
