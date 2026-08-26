@@ -32,7 +32,11 @@ app.use(cors({
     if (ENV.NODE_ENV !== 'production' && /^https?:\/\/localhost(:\d+)?$/.test(origin)) {
       return callback(null, true);
     }
-    return callback(new Error('Origen no permitido por la política CORS'));
+    // Origen no permitido: NO se lanza error (eso devolvería 500 y rompería incluso
+    // las peticiones same-origin en modo CORS, como el <script type="module" crossorigin>
+    // que genera Vite). Se responde sin cabeceras CORS: las peticiones same-origin
+    // funcionan igual y el navegador bloquea la lectura cross-origin (que es el objetivo).
+    return callback(null, false);
   },
   credentials: true,
 }));
