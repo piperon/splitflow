@@ -24,6 +24,7 @@ interface Member {
   id: string;
   name: string;
   avatar_color?: string;
+  status?: string;
 }
 
 interface AddExpenseModalProps {
@@ -52,17 +53,18 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   members,
   onExpenseAdded,
 }) => {
+  const activeMembers = members.filter((m) => !m.status || m.status === 'accepted');
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('Comida & Bebida');
   const [locationStore, setLocationStore] = useState('');
   const [attachmentUrl, setAttachmentUrl] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-  const [payerId, setPayerId] = useState(members[0]?.id || '');
+  const [payerId, setPayerId] = useState(activeMembers[0]?.id || members[0]?.id || '');
   const [splitType, setSplitType] = useState<'equal' | 'percentage' | 'shares' | 'exact'>('equal');
 
   // Split state per member
-  const [selectedEqualMembers, setSelectedEqualMembers] = useState<string[]>(members.map((m) => m.id));
+  const [selectedEqualMembers, setSelectedEqualMembers] = useState<string[]>(activeMembers.map((m) => m.id));
   const [percentages, setPercentages] = useState<{ [memberId: string]: string }>({});
   const [shares, setShares] = useState<{ [memberId: string]: string }>({});
   const [exactAmounts, setExactAmounts] = useState<{ [memberId: string]: string }>({});
@@ -129,17 +131,17 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     if (splitType === 'equal') {
       splitPayload = selectedEqualMembers.map((mId) => ({ memberId: mId }));
     } else if (splitType === 'percentage') {
-      splitPayload = members.map((m) => ({
+      splitPayload = activeMembers.map((m) => ({
         memberId: m.id,
         percentage: parseFloat(percentages[m.id] || '0') || 0,
       }));
     } else if (splitType === 'shares') {
-      splitPayload = members.map((m) => ({
+      splitPayload = activeMembers.map((m) => ({
         memberId: m.id,
         shares: parseFloat(shares[m.id] || '0') || 0,
       }));
     } else if (splitType === 'exact') {
-      splitPayload = members.map((m) => ({
+      splitPayload = activeMembers.map((m) => ({
         memberId: m.id,
         amount: parseFloat(exactAmounts[m.id] || '0') || 0,
       }));
@@ -341,7 +343,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 onChange={(e) => setPayerId(e.target.value)}
                 className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
               >
-                {members.map((m) => (
+                {activeMembers.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
                   </option>
@@ -430,7 +432,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 Selecciona quiénes participan en este gasto (división en partes iguales):
               </p>
               <div className="space-y-1.5 max-h-36 overflow-y-auto">
-                {members.map((m) => {
+                {activeMembers.map((m) => {
                   const checked = selectedEqualMembers.includes(m.id);
                   return (
                     <div
@@ -462,7 +464,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
               <p className="text-slate-500 dark:text-slate-400">
                 Ingresa el porcentaje % asignado a cada participante (Debe sumar 100%):
               </p>
-              {members.map((m) => (
+              {activeMembers.map((m) => (
                 <div key={m.id} className="flex items-center justify-between gap-3">
                   <span className="font-medium text-slate-800 dark:text-slate-200 truncate">{m.name}</span>
                   <div className="flex items-center gap-1">
@@ -487,7 +489,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
               <p className="text-slate-500 dark:text-slate-400">
                 Ingresa la cantidad de partes por miembro (Ej. 1 parte, 2 partes):
               </p>
-              {members.map((m) => (
+              {activeMembers.map((m) => (
                 <div key={m.id} className="flex items-center justify-between gap-3">
                   <span className="font-medium text-slate-800 dark:text-slate-200 truncate">{m.name}</span>
                   <input
@@ -507,7 +509,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
               <p className="text-slate-500 dark:text-slate-400">
                 Ingresa el monto exacto asignado a cada participante:
               </p>
-              {members.map((m) => (
+              {activeMembers.map((m) => (
                 <div key={m.id} className="flex items-center justify-between gap-3">
                   <span className="font-medium text-slate-800 dark:text-slate-200 truncate">{m.name}</span>
                   <div className="flex items-center gap-1">
@@ -526,6 +528,12 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 </div>
               ))}
             </div>
+          )}
+
+          {members.some((m) => m.status === 'pending') && (
+            <p className="text-[11px] text-amber-600 dark:text-amber-400 pt-1 border-t border-slate-200 dark:border-slate-800">
+              ℹ️ Los miembros con invitación pendiente se incluirán una vez hayan aceptado unirse al evento.
+            </p>
           )}
         </div>
 

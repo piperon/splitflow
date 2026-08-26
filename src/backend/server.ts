@@ -7,6 +7,8 @@ import { ENV } from './config/env';
 import { initDatabase } from './db/connection';
 import authRoutes from './routes/auth.routes';
 import adminRoutes from './routes/admin.routes';
+import userRoutes from './routes/user.routes';
+import invitationRoutes from './routes/invitation.routes';
 import eventRoutes from './routes/event.routes';
 import expenseRoutes from './routes/expense.routes';
 import settlementRoutes from './routes/settlement.routes';
@@ -37,6 +39,8 @@ app.get('/api/health', (req, res) => {
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/invitations', invitationRoutes);
 app.use('/api/events', eventRoutes);
 app.use('/api/events/:eventId/expenses', expenseRoutes);
 app.use('/api/events/:eventId/settlements', settlementRoutes);

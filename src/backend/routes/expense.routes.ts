@@ -10,8 +10,10 @@ router.use(requireAuth);
 // POST /api/events/:eventId/expenses
 router.post('/', async (req: AuthRequest, res: Response) => {
   try {
-    const { eventId } = req.params;
+    const eventId = String(req.params.eventId);
     const { title, amount, category, locationStore, attachmentUrl, date, payerId, splitType, splits } = req.body;
+    const userId = req.user!.id;
+    const isAdmin = req.user!.role === 'admin';
 
     if (!title || !title.trim()) {
       return res.status(400).json({ error: 'El título del gasto es obligatorio' });
@@ -27,19 +29,35 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     }
 
     const db = await getDb();
-    const event = await db.get('SELECT currency FROM events WHERE id = ?', eventId);
+    const event = await db.get('SELECT * FROM events WHERE id = ?', eventId);
     if (!event) {
       return res.status(404).json({ error: 'Evento no encontrado' });
     }
 
-    const payer = await db.get('SELECT name FROM event_members WHERE id = ? AND event_id = ?', [payerId, eventId]);
-    if (!payer) {
-      return res.status(400).json({ error: 'El pagador seleccionado no pertenece a este evento' });
+    // Permission check: User must be creator, accepted member, or admin
+    const callerMember = await db.get(
+      "SELECT id FROM event_members WHERE event_id = ? AND user_id = ? AND (status = 'accepted' OR status IS NULL)",
+      [eventId, userId]
+    );
+
+    if (!isAdmin && event.created_by !== userId && !callerMember) {
+      return res.status(403).json({ error: 'Debes haber aceptado la invitación a este evento para poder registrar gastos' });
     }
 
-    const members = await db.all('SELECT id, name FROM event_members WHERE event_id = ?', eventId);
+    const payer = await db.get(
+      "SELECT name FROM event_members WHERE id = ? AND event_id = ? AND (status = 'accepted' OR status IS NULL)",
+      [payerId, eventId]
+    );
+    if (!payer) {
+      return res.status(400).json({ error: 'El pagador seleccionado debe ser un miembro activo del evento' });
+    }
+
+    const members = await db.all(
+      "SELECT id, name FROM event_members WHERE event_id = ? AND (status = 'accepted' OR status IS NULL)",
+      eventId
+    );
     if (members.length === 0) {
-      return res.status(400).json({ error: 'El evento no tiene miembros' });
+      return res.status(400).json({ error: 'El evento no tiene miembros activos' });
     }
 
     const type = splitType || 'equal';
@@ -48,7 +66,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     if (type === 'equal') {
       const selectedMemberIds: string[] =
         Array.isArray(splits) && splits.length > 0
-          ? splits.map((s: any) => s.memberId)
+          ? splits.map((s: any) => String(s.memberId))
           : members.map((m) => m.id);
 
       if (selectedMemberIds.length === 0) {
@@ -86,7 +104,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
         } else {
           currentSum += splitAmt;
         }
-        return { memberId: s.memberId, amount: splitAmt, percentage: pct };
+        return { memberId: String(s.memberId), amount: splitAmt, percentage: pct };
       });
     } else if (type === 'shares') {
       if (!Array.isArray(splits) || splits.length === 0) {
@@ -107,7 +125,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
         } else {
           currentSum += splitAmt;
         }
-        return { memberId: s.memberId, amount: splitAmt, shares: sh };
+        return { memberId: String(s.memberId), amount: splitAmt, shares: sh };
       });
     } else if (type === 'exact') {
       if (!Array.isArray(splits) || splits.length === 0) {
@@ -120,7 +138,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
       }
 
       processedSplits = splits.map((s: any) => ({
-        memberId: s.memberId,
+        memberId: String(s.memberId),
         amount: Math.round((parseFloat(s.amount) || 0) * 100) / 100,
       }));
     }
@@ -144,7 +162,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
         expenseDate,
         payerId,
         type,
-        req.user!.id,
+        userId,
       ]
     );
 
@@ -173,16 +191,26 @@ router.post('/', async (req: AuthRequest, res: Response) => {
 // DELETE /api/events/:eventId/expenses/:expenseId
 router.delete('/:expenseId', async (req: AuthRequest, res: Response) => {
   try {
-    const { eventId, expenseId } = req.params;
+    const eventId = String(req.params.eventId);
+    const expenseId = String(req.params.expenseId);
     const db = await getDb();
+    const userId = req.user!.id;
+    const isAdmin = req.user!.role === 'admin';
 
-    const expense = await db.get('SELECT title, amount, currency FROM expenses WHERE id = ? AND event_id = ?', [
+    const expense = await db.get('SELECT * FROM expenses WHERE id = ? AND event_id = ?', [
       expenseId,
       eventId,
     ]);
 
     if (!expense) {
       return res.status(404).json({ error: 'Gasto no encontrado' });
+    }
+
+    const event = await db.get('SELECT created_by FROM events WHERE id = ?', eventId);
+
+    // Permission check: Expense creator, event creator, or admin
+    if (!isAdmin && expense.created_by !== userId && event?.created_by !== userId) {
+      return res.status(403).json({ error: 'Solo quien registró el gasto, el creador del evento o un administrador pueden eliminarlo' });
     }
 
     await db.run('DELETE FROM expenses WHERE id = ?', expenseId);

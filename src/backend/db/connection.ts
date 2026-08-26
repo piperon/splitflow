@@ -56,6 +56,8 @@ export async function initDatabase() {
       event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
       name TEXT NOT NULL,
       user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      status TEXT NOT NULL DEFAULT 'accepted',
+      invited_by TEXT REFERENCES users(id) ON DELETE SET NULL,
       avatar_color TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -111,6 +113,8 @@ export async function initDatabase() {
   try { await db.exec('ALTER TABLE events ADD COLUMN image_url TEXT;'); } catch (_) {}
   try { await db.exec('ALTER TABLE expenses ADD COLUMN location_store TEXT;'); } catch (_) {}
   try { await db.exec('ALTER TABLE expenses ADD COLUMN attachment_url TEXT;'); } catch (_) {}
+  try { await db.exec("ALTER TABLE event_members ADD COLUMN status TEXT NOT NULL DEFAULT 'accepted';"); } catch (_) {}
+  try { await db.exec('ALTER TABLE event_members ADD COLUMN invited_by TEXT REFERENCES users(id) ON DELETE SET NULL;'); } catch (_) {}
 
   await seedInitialAdmin();
 }

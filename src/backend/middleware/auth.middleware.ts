@@ -30,7 +30,7 @@ export function requireAuth(req: AuthRequest, res: Response, next: NextFunction)
       role: string;
     };
     req.user = decoded;
-    next();
+    return next();
   } catch (err) {
     return res.status(401).json({ error: 'Sesión expirada o token inválido.' });
   }
@@ -40,5 +40,5 @@ export function requireAdmin(req: AuthRequest, res: Response, next: NextFunction
   if (!req.user || req.user.role !== 'admin') {
     return res.status(403).json({ error: 'Acceso denegado. Se requieren permisos de administrador.' });
   }
-  next();
+  return next();
 }

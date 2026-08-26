@@ -8,6 +8,7 @@ interface Member {
   id: string;
   name: string;
   avatar_color?: string;
+  status?: string;
 }
 
 interface AddSettlementModalProps {
@@ -19,6 +20,9 @@ interface AddSettlementModalProps {
   initialFromId?: string;
   initialToId?: string;
   initialAmount?: number;
+  prefillFromId?: string;
+  prefillToId?: string;
+  prefillAmount?: number;
   onSettlementAdded: () => void;
 }
 
@@ -31,11 +35,19 @@ export const AddSettlementModal: React.FC<AddSettlementModalProps> = ({
   initialFromId,
   initialToId,
   initialAmount,
+  prefillFromId,
+  prefillToId,
+  prefillAmount,
   onSettlementAdded,
 }) => {
-  const [fromMemberId, setFromMemberId] = useState(initialFromId || (members[0]?.id || ''));
-  const [toMemberId, setToMemberId] = useState(initialToId || (members[1]?.id || ''));
-  const [amount, setAmount] = useState(initialAmount ? initialAmount.toString() : '');
+  const activeMembers = members.filter((m) => !m.status || m.status === 'accepted');
+  const startFromId = prefillFromId || initialFromId || (activeMembers[0]?.id || '');
+  const startToId = prefillToId || initialToId || (activeMembers[1]?.id || '');
+  const startAmount = (prefillAmount !== undefined ? prefillAmount : initialAmount)?.toString() || '';
+
+  const [fromMemberId, setFromMemberId] = useState(startFromId);
+  const [toMemberId, setToMemberId] = useState(startToId);
+  const [amount, setAmount] = useState(startAmount);
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [notes, setNotes] = useState('');
 
@@ -43,10 +55,14 @@ export const AddSettlementModal: React.FC<AddSettlementModalProps> = ({
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (initialFromId) setFromMemberId(initialFromId);
-    if (initialToId) setToMemberId(initialToId);
-    if (initialAmount) setAmount(initialAmount.toString());
-  }, [initialFromId, initialToId, initialAmount]);
+    const fId = prefillFromId || initialFromId;
+    const tId = prefillToId || initialToId;
+    const amt = prefillAmount !== undefined ? prefillAmount : initialAmount;
+
+    if (fId) setFromMemberId(fId);
+    if (tId) setToMemberId(tId);
+    if (amt !== undefined) setAmount(amt.toString());
+  }, [initialFromId, initialToId, initialAmount, prefillFromId, prefillToId, prefillAmount]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,7 +125,7 @@ export const AddSettlementModal: React.FC<AddSettlementModalProps> = ({
               onChange={(e) => setFromMemberId(e.target.value)}
               className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded text-xs font-semibold text-slate-900 dark:text-white"
             >
-              {members.map((m) => (
+              {activeMembers.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
                 </option>
@@ -128,7 +144,7 @@ export const AddSettlementModal: React.FC<AddSettlementModalProps> = ({
               onChange={(e) => setToMemberId(e.target.value)}
               className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded text-xs font-semibold text-slate-900 dark:text-white"
             >
-              {members.map((m) => (
+              {activeMembers.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
                 </option>

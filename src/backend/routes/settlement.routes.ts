@@ -10,8 +10,10 @@ router.use(requireAuth);
 // POST /api/events/:eventId/settlements
 router.post('/', async (req: AuthRequest, res: Response) => {
   try {
-    const { eventId } = req.params;
+    const eventId = String(req.params.eventId);
     const { fromMemberId, toMemberId, amount, date, notes } = req.body;
+    const userId = req.user!.id;
+    const isAdmin = req.user!.role === 'admin';
 
     if (!fromMemberId || !toMemberId) {
       return res.status(400).json({ error: 'Debes especificar quién paga y quién recibe' });
@@ -27,16 +29,32 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     }
 
     const db = await getDb();
-    const event = await db.get('SELECT currency FROM events WHERE id = ?', eventId);
+    const event = await db.get('SELECT * FROM events WHERE id = ?', eventId);
     if (!event) {
       return res.status(404).json({ error: 'Evento no encontrado' });
     }
 
-    const fromMember = await db.get('SELECT name FROM event_members WHERE id = ? AND event_id = ?', [fromMemberId, eventId]);
-    const toMember = await db.get('SELECT name FROM event_members WHERE id = ? AND event_id = ?', [toMemberId, eventId]);
+    // Permission check: Caller must be creator, accepted member, or admin
+    const callerMember = await db.get(
+      "SELECT id FROM event_members WHERE event_id = ? AND user_id = ? AND (status = 'accepted' OR status IS NULL)",
+      [eventId, userId]
+    );
+
+    if (!isAdmin && event.created_by !== userId && !callerMember) {
+      return res.status(403).json({ error: 'Debes ser miembro activo del evento para registrar pagos' });
+    }
+
+    const fromMember = await db.get(
+      "SELECT name FROM event_members WHERE id = ? AND event_id = ? AND (status = 'accepted' OR status IS NULL)",
+      [fromMemberId, eventId]
+    );
+    const toMember = await db.get(
+      "SELECT name FROM event_members WHERE id = ? AND event_id = ? AND (status = 'accepted' OR status IS NULL)",
+      [toMemberId, eventId]
+    );
 
     if (!fromMember || !toMember) {
-      return res.status(400).json({ error: 'Los participantes no pertenecen a este evento' });
+      return res.status(400).json({ error: 'Los participantes seleccionados deben ser miembros activos de este evento' });
     }
 
     const settlementId = `stl_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
@@ -54,7 +72,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
         event.currency,
         settlementDate,
         notes || '',
-        req.user!.id,
+        userId,
       ]
     );
 
@@ -73,8 +91,11 @@ router.post('/', async (req: AuthRequest, res: Response) => {
 // DELETE /api/events/:eventId/settlements/:settlementId
 router.delete('/:settlementId', async (req: AuthRequest, res: Response) => {
   try {
-    const { eventId, settlementId } = req.params;
+    const eventId = String(req.params.eventId);
+    const settlementId = String(req.params.settlementId);
     const db = await getDb();
+    const userId = req.user!.id;
+    const isAdmin = req.user!.role === 'admin';
 
     const settlement = await db.get(
       `SELECT s.*, fm.name as from_name, tm.name as to_name
@@ -87,6 +108,13 @@ router.delete('/:settlementId', async (req: AuthRequest, res: Response) => {
 
     if (!settlement) {
       return res.status(404).json({ error: 'Pago no encontrado' });
+    }
+
+    const event = await db.get('SELECT created_by FROM events WHERE id = ?', eventId);
+
+    // Permission check: Settlement creator, event creator, or admin
+    if (!isAdmin && settlement.created_by !== userId && event?.created_by !== userId) {
+      return res.status(403).json({ error: 'Solo quien registró el pago, el creador del evento o un administrador pueden eliminarlo' });
     }
 
     await db.run('DELETE FROM settlements WHERE id = ?', settlementId);

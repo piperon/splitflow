@@ -34,9 +34,9 @@ export async function calculateEventBalances(eventId: string) {
   );
   const totalSpent = totalSpentResult?.total || 0;
 
-  // 3. Fetch members
+  // 3. Fetch active accepted members
   const members = await db.all<{ id: string; name: string; avatar_color?: string }[]>(
-    'SELECT id, name, avatar_color FROM event_members WHERE event_id = ?',
+    "SELECT id, name, avatar_color FROM event_members WHERE event_id = ? AND (status = 'accepted' OR status IS NULL)",
     eventId
   );
 

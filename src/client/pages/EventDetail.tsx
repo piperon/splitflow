@@ -5,7 +5,10 @@ import { formatCurrency, formatDate, formatDateTime } from '../utils/formatters'
 import { MemberBadge } from '../components/MemberBadge';
 import { AddExpenseModal, CATEGORIES } from '../components/AddExpenseModal';
 import { AddSettlementModal } from '../components/AddSettlementModal';
+import { InviteMembersModal } from '../components/InviteMembersModal';
+import { EventReportModal } from '../components/EventReportModal';
 import { Modal } from '../components/Modal';
+import { downloadEventCSV } from '../utils/csvExporter';
 import {
   ArrowLeft,
   Plus,
@@ -22,8 +25,11 @@ import {
   CheckCircle2,
   Store,
   Paperclip,
-  Eye,
-  Maximize2,
+  Clock,
+  Check,
+  X,
+  FileSpreadsheet,
+  BarChart3,
 } from 'lucide-react';
 
 interface EventDetailProps {
@@ -35,7 +41,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
   const { user } = useAuth();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'expenses' | 'balances' | 'suggested' | 'activity'>('expenses');
+  const [activeTab, setActiveTab] = useState<'expenses' | 'balances' | 'suggested' | 'report' | 'activity'>('expenses');
 
   // Lightbox Modal for Attachment
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
@@ -43,8 +49,8 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
   // Modals
   const [isAddExpenseOpen, setIsAddExpenseOpen] = useState(false);
   const [isAddSettlementOpen, setIsAddSettlementOpen] = useState(false);
-  const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
-  const [newMemberName, setNewMemberName] = useState('');
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
   // Prefill settlement state
   const [settlementPrefill, setSettlementPrefill] = useState<{
@@ -53,13 +59,17 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
     amount?: number;
   }>({});
 
+  const [invitationLoading, setInvitationLoading] = useState(false);
+
   const fetchDetail = async () => {
     try {
       setLoading(true);
       const res = await apiRequest(`/events/${eventId}`);
       setData(res);
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      alert(e.message || 'Error al cargar evento');
+      onBack();
     } finally {
       setLoading(false);
     }
@@ -69,20 +79,39 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
     fetchDetail();
   }, [eventId]);
 
-  const handleAddMember = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newMemberName.trim()) return;
-
+  const handleAcceptInvitation = async () => {
+    if (!data?.userMember?.id) return;
+    setInvitationLoading(true);
     try {
-      await apiRequest(`/events/${eventId}`, {
-        method: 'PUT',
-        body: JSON.stringify({ newMemberName: newMemberName.trim() }),
-      });
-      setNewMemberName('');
-      setIsAddMemberOpen(false);
+      await apiRequest(`/invitations/${data.userMember.id}/accept`, { method: 'POST' });
       fetchDetail();
     } catch (err: any) {
-      alert(err.message || 'Error al añadir miembro');
+      alert(err.message || 'Error al aceptar invitación');
+    } finally {
+      setInvitationLoading(false);
+    }
+  };
+
+  const handleRejectInvitation = async () => {
+    if (!data?.userMember?.id) return;
+    if (!confirm('¿Estás seguro de rechazar la invitación a este evento?')) return;
+    setInvitationLoading(true);
+    try {
+      await apiRequest(`/invitations/${data.userMember.id}/reject`, { method: 'POST' });
+      onBack();
+    } catch (err: any) {
+      alert(err.message || 'Error al rechazar invitación');
+      setInvitationLoading(false);
+    }
+  };
+
+  const handleDeleteMember = async (member: any) => {
+    if (!confirm(`¿Remover a "${member.name}" de este evento?`)) return;
+    try {
+      await apiRequest(`/events/${eventId}/members/${member.id}`, { method: 'DELETE' });
+      fetchDetail();
+    } catch (err: any) {
+      alert(err.message || 'Error al remover participante');
     }
   };
 
@@ -117,18 +146,81 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
     );
   }
 
-  const { event, members, expenses, settlements, activityLogs, balanceSummary } = data;
+  const { event, members, expenses, settlements, activityLogs, balanceSummary, isPendingInvitation, canEdit } = data;
   const { memberBalances, suggestedSettlements, totalSpent } = balanceSummary;
+  const activeMembers = members.filter((m: any) => !m.status || m.status === 'accepted');
+
+  const existingMemberUserIds = members
+    .map((m: any) => m.user_id)
+    .filter((id: any): id is string => !!id);
 
   return (
     <div className="space-y-6 pb-16">
-      {/* Back button */}
-      <button
-        onClick={onBack}
-        className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-emerald-500 transition-colors"
-      >
-        <ArrowLeft className="w-4 h-4" /> Volver al Dashboard
-      </button>
+      {/* Back button & Action shortcuts */}
+      <div className="flex items-center justify-between gap-2">
+        <button
+          onClick={onBack}
+          className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-emerald-500 transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" /> Volver al Dashboard
+        </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => downloadEventCSV(eventId, event.name)}
+            className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors border border-slate-200 dark:border-slate-700"
+            title="Exportar a archivo Excel / CSV"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-500" />
+            <span className="hidden sm:inline">Exportar</span> CSV
+          </button>
+
+          <button
+            onClick={() => setIsReportModalOpen(true)}
+            className="px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors border border-emerald-200 dark:border-emerald-800/60"
+            title="Generar e imprimir reporte"
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Ver</span> Reporte
+          </button>
+        </div>
+      </div>
+
+      {/* Pending Invitation Alert Banner */}
+      {isPendingInvitation && (
+        <div className="bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-500/50 rounded-2xl p-4 sm:p-5 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+              <Clock className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-amber-900 dark:text-amber-200">
+                Invitación pendiente para este evento
+              </h3>
+              <p className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">
+                Has sido invitado a participar. Acepta la invitación para colaborar, registrar cuentas y dividir gastos.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <button
+              onClick={handleRejectInvitation}
+              disabled={invitationLoading}
+              className="px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-100 dark:hover:bg-rose-950/60 rounded-xl transition-colors flex items-center gap-1 disabled:opacity-50"
+            >
+              <X className="w-3.5 h-3.5" /> Rechazar
+            </button>
+            <button
+              onClick={handleAcceptInvitation}
+              disabled={invitationLoading}
+              className="px-4 py-2 text-xs font-semibold bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl shadow-md transition-colors flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <Check className="w-4 h-4" /> {invitationLoading ? 'Aceptando...' : 'Aceptar Invitación'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Header Banner Card with Cover Photo */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
@@ -173,52 +265,63 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
                 </p>
               )}
 
-              {/* Members row */}
+              {/* Members row with status indicators */}
               <div className="mt-4 flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-semibold text-slate-400 mr-1 flex items-center gap-1">
-                  <Users className="w-3.5 h-3.5" /> Miembros ({members.length}):
+                  <Users className="w-3.5 h-3.5" /> Participantes ({activeMembers.length} activos):
                 </span>
-                {members.map((m: any) => (
-                  <MemberBadge key={m.id} name={m.name} color={m.avatar_color} size="sm" />
-                ))}
 
-                <button
-                  onClick={() => setIsAddMemberOpen(!isAddMemberOpen)}
-                  className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-medium flex items-center gap-1 transition-colors"
-                >
-                  <UserPlus className="w-3.5 h-3.5" /> Añadir
-                </button>
+                {members.map((m: any) => {
+                  const isPending = m.status === 'pending';
+                  return (
+                    <div
+                      key={m.id}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
+                        isPending
+                          ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/60'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-transparent'
+                      }`}
+                    >
+                      <MemberBadge name={m.name} color={m.avatar_color} size="sm" showName={false} />
+                      <span className="truncate max-w-[120px]">{m.name}</span>
+                      {isPending && (
+                        <span className="text-[10px] bg-amber-200 dark:bg-amber-800 text-amber-900 dark:text-amber-100 px-1.5 py-0.2 rounded-full font-bold">
+                          Pendiente
+                        </span>
+                      )}
 
-                {user?.role === 'admin' && (
+                      {(user?.role === 'admin' || event.created_by === user?.id) && (
+                        <button
+                          onClick={() => handleDeleteMember(m)}
+                          className="hover:text-rose-500 text-slate-400 ml-0.5"
+                          title="Remover participante"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {canEdit && (
+                  <button
+                    onClick={() => setIsInviteModalOpen(true)}
+                    className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1 transition-colors border border-emerald-200 dark:border-emerald-800/60 cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" /> Invitar Usuarios
+                  </button>
+                )}
+
+                {(user?.role === 'admin' || event.created_by === user?.id) && (
                   <button
                     onClick={handleDeleteEvent}
-                    className="ml-auto px-3 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 text-xs font-semibold flex items-center gap-1 transition-colors"
-                    title="Eliminar evento como administrador"
+                    className="ml-auto px-3 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                    title="Eliminar evento"
                   >
-                    <Trash2 className="w-3.5 h-3.5" /> Eliminar Evento (Admin)
+                    <Trash2 className="w-3.5 h-3.5" /> Eliminar Evento
                   </button>
                 )}
               </div>
-
-              {/* Add member form inline */}
-              {isAddMemberOpen && (
-                <form onSubmit={handleAddMember} className="mt-3 flex gap-2 max-w-sm">
-                  <input
-                    type="text"
-                    required
-                    placeholder="Nombre del nuevo participante..."
-                    value={newMemberName}
-                    onChange={(e) => setNewMemberName(e.target.value)}
-                    className="flex-1 px-3 py-1.5 border border-slate-300 dark:border-slate-700 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                  />
-                  <button
-                    type="submit"
-                    className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-xs rounded-lg transition-colors"
-                  >
-                    Agregar
-                  </button>
-                </form>
-              )}
             </div>
 
             {/* Stat metrics & actions */}
@@ -230,24 +333,26 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
                 </span>
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-2 shrink-0">
-                <button
-                  onClick={() => setIsAddExpenseOpen(true)}
-                  className="flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl text-xs transition-colors shadow-sm"
-                >
-                  <Plus className="w-4 h-4" /> Añadir Gasto
-                </button>
+              {canEdit && (
+                <div className="flex flex-col sm:flex-row gap-2 shrink-0">
+                  <button
+                    onClick={() => setIsAddExpenseOpen(true)}
+                    className="flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl text-xs transition-colors shadow-sm cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" /> Añadir Gasto
+                  </button>
 
-                <button
-                  onClick={() => {
-                    setSettlementPrefill({});
-                    setIsAddSettlementOpen(true);
-                  }}
-                  className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-800 dark:bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-xl text-xs transition-colors shadow-sm"
-                >
-                  <DollarSign className="w-4 h-4 text-emerald-400" /> Registrar Pago
-                </button>
-              </div>
+                  <button
+                    onClick={() => {
+                      setSettlementPrefill({});
+                      setIsAddSettlementOpen(true);
+                    }}
+                    className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-800 dark:bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-xl text-xs transition-colors shadow-sm cursor-pointer"
+                  >
+                    <DollarSign className="w-4 h-4 text-emerald-400" /> Registrar Pago
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -286,6 +391,17 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
           }`}
         >
           <Sparkles className="w-4 h-4 text-emerald-500" /> Liquidación Sugerida ({suggestedSettlements.length})
+        </button>
+
+        <button
+          onClick={() => setActiveTab('report')}
+          className={`flex items-center gap-2 py-3 px-5 text-sm font-semibold border-b-2 transition-colors shrink-0 ${
+            activeTab === 'report'
+              ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400'
+              : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+          }`}
+        >
+          <BarChart3 className="w-4 h-4 text-teal-500" /> Reporte & Métricas
         </button>
 
         <button
@@ -345,6 +461,11 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
                         <div className="flex items-center gap-2 text-xs text-slate-500">
                           <span>Pagado por</span>
                           <MemberBadge name={expense.payer_name} color={expense.payer_color} size="sm" />
+                          {expense.creator_name && (
+                            <span className="text-[10px] text-slate-400">
+                              (Registrado por {expense.creator_name})
+                            </span>
+                          )}
                         </div>
                       </div>
 
@@ -366,13 +487,15 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
                           )}
 
                           {/* Delete Expense */}
-                          <button
-                            onClick={() => handleDeleteExpense(expense.id)}
-                            className="p-1 text-slate-400 hover:text-rose-600 transition-colors"
-                            title="Eliminar este gasto"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {(user?.role === 'admin' || expense.created_by === user?.id || event.created_by === user?.id) && (
+                            <button
+                              onClick={() => handleDeleteExpense(expense.id)}
+                              className="p-1 text-slate-400 hover:text-rose-600 transition-colors"
+                              title="Eliminar este gasto"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -419,7 +542,7 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
                   <div className="text-[11px] text-slate-400 space-x-2">
                     <span>Pagó: ${m.totalPaid.toFixed(2)}</span>
                     <span>•</span>
-                    <span>Le tocó: ${m.totalOwed.toFixed(2)}</span>
+                    <span>Consumió: ${m.totalOwed.toFixed(2)}</span>
                   </div>
                 </div>
               </div>
@@ -487,19 +610,21 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
                       {formatCurrency(s.amount, event.currency)}
                     </span>
 
-                    <button
-                      onClick={() => {
-                        setSettlementPrefill({
-                          fromId: s.fromMemberId,
-                          toId: s.toMemberId,
-                          amount: s.amount,
-                        });
-                        setIsAddSettlementOpen(true);
-                      }}
-                      className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl text-xs transition-colors shadow-xs"
-                    >
-                      Registrar Pago
-                    </button>
+                    {canEdit && (
+                      <button
+                        onClick={() => {
+                          setSettlementPrefill({
+                            fromId: s.fromMemberId,
+                            toId: s.toMemberId,
+                            amount: s.amount,
+                          });
+                          setIsAddSettlementOpen(true);
+                        }}
+                        className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl text-xs transition-colors shadow-xs cursor-pointer"
+                      >
+                        Registrar Pago
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -508,10 +633,74 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
         </div>
       )}
 
-      {/* TAB 4: ACTIVIDAD & HISTORIAL DE PAGOS */}
+      {/* TAB 4: REPORTE & MÉTRICAS */}
+      {activeTab === 'report' && (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Reportes y Exportación de Datos
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Genera reportes visuales consolidados o descarga todos los gastos e integrantes en formato CSV.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => downloadEventCSV(eventId, event.name)}
+                className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+              >
+                <FileSpreadsheet className="w-4 h-4" /> Exportar Todo a CSV
+              </button>
+              <button
+                onClick={() => setIsReportModalOpen(true)}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+              >
+                <BarChart3 className="w-4 h-4" /> Ver Informe Completo / Imprimir
+              </button>
+            </div>
+          </div>
+
+          {/* Report summary overview inline */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 block">Total Invertido</span>
+              <span className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-2 block">
+                {formatCurrency(totalSpent, event.currency)}
+              </span>
+              <span className="text-[11px] text-slate-400 mt-1 block">
+                {expenses.length} gastos registrados por los miembros
+              </span>
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 block">Promedio Por Integrante</span>
+              <span className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-2 block">
+                {formatCurrency(activeMembers.length > 0 ? totalSpent / activeMembers.length : 0, event.currency)}
+              </span>
+              <span className="text-[11px] text-slate-400 mt-1 block">
+                Calculado sobre {activeMembers.length} participantes activos
+              </span>
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 block">Pagos / Reembolsos Realizados</span>
+              <span className="text-2xl font-bold font-mono text-blue-600 dark:text-blue-400 mt-2 block">
+                {settlements.length} pagos
+              </span>
+              <span className="text-[11px] text-slate-400 mt-1 block">
+                Total liquidado: {formatCurrency(settlements.reduce((sum: number, s: any) => sum + s.amount, 0), event.currency)}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: ACTIVIDAD & HISTORIAL DE PAGOS */}
       {activeTab === 'activity' && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2">Historial de Cambios y Pagos</h3>
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2">Historial de Colaboración y Pagos</h3>
           <div className="space-y-3">
             {activityLogs.map((log: any) => (
               <div key={log.id} className="flex items-start gap-3 text-xs pb-3 border-b border-slate-100 dark:border-slate-800/60 last:border-0">
@@ -581,6 +770,24 @@ export const EventDetail: React.FC<EventDetailProps> = ({ eventId, onBack }) => 
           prefillToId={settlementPrefill.toId}
           prefillAmount={settlementPrefill.amount}
           onSettlementAdded={fetchDetail}
+        />
+      )}
+
+      {isInviteModalOpen && (
+        <InviteMembersModal
+          isOpen={isInviteModalOpen}
+          onClose={() => setIsInviteModalOpen(false)}
+          eventId={eventId}
+          existingMemberUserIds={existingMemberUserIds}
+          onInvited={fetchDetail}
+        />
+      )}
+
+      {isReportModalOpen && (
+        <EventReportModal
+          isOpen={isReportModalOpen}
+          onClose={() => setIsReportModalOpen(false)}
+          data={data}
         />
       )}
     </div>
