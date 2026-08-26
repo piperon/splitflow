@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { getDb } from '../db/connection';
 import { requireAuth, AuthRequest } from '../middleware/auth.middleware';
 import { logActivity } from './event.routes';
+import { handleServerError } from '../utils/errors';
 
 const router = Router();
 
@@ -37,7 +38,7 @@ router.get('/', async (req: AuthRequest, res: Response) => {
 
     return res.json(invitations);
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'invitations');
   }
 });
 
@@ -78,7 +79,7 @@ router.post('/:memberId/accept', async (req: AuthRequest, res: Response) => {
       eventId: member.event_id,
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'invitations');
   }
 });
 
@@ -114,7 +115,7 @@ router.post('/:memberId/reject', async (req: AuthRequest, res: Response) => {
       message: `Has rechazado la invitación al evento "${member.event_name}"`,
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'invitations');
   }
 });
 

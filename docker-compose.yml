@@ -12,7 +12,12 @@ services:
     environment:
       - PORT=${PORT:-3002}
       - NODE_ENV=${NODE_ENV:-production}
-      - JWT_SECRET=${JWT_SECRET:-default_jwt_secret_change_in_production}
+      # OBLIGATORIO: el arranque falla si no se define. Genera uno con: openssl rand -hex 32
+      - JWT_SECRET=${JWT_SECRET:?Debe definir JWT_SECRET (ej. openssl rand -hex 32)}
+      # Opcional: contraseña inicial del admin "pipe". Si se omite, se genera una aleatoria (ver logs).
+      - ADMIN_INITIAL_PASSWORD=${ADMIN_INITIAL_PASSWORD:-}
+      # Opcional: orígenes permitidos por CORS, separados por coma (para front en otro dominio).
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
       - DB_PATH=/app/data/splitflow.db
     volumes:
       - ./data:/app/data

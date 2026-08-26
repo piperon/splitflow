@@ -2,16 +2,13 @@ export async function apiRequest<T = any>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const token = localStorage.getItem('splitflow_token');
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),
   };
 
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
+  // La autenticación viaja en la cookie httpOnly `token` (más segura frente a XSS
+  // que localStorage). `credentials: 'include'` garantiza su envío en cada petición.
   const response = await fetch(`/api${endpoint}`, {
     ...options,
     headers,

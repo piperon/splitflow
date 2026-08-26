@@ -20,6 +20,63 @@ export interface SuggestedSettlement {
   currency: string;
 }
 
+export interface NetBalanceInput {
+  memberId: string;
+  memberName: string;
+  netBalance: number;
+}
+
+/**
+ * Algoritmo MinFlow (emparejamiento voraz) para minimizar el número de
+ * transferencias que saldan las deudas. Función pura: opera solo sobre los
+ * balances netos, sin acceso a base de datos, por lo que es directamente testeable.
+ *
+ * @param balances Balance neto por miembro (positivo = acreedor, negativo = deudor).
+ * @param currency Moneda de las liquidaciones sugeridas.
+ */
+export function simplifyDebts(balances: NetBalanceInput[], currency: string): SuggestedSettlement[] {
+  const debtors = balances
+    .filter((b) => b.netBalance < -0.005)
+    .map((b) => ({ memberId: b.memberId, name: b.memberName, amountOwed: Math.abs(b.netBalance) }))
+    .sort((a, b) => b.amountOwed - a.amountOwed);
+
+  const creditors = balances
+    .filter((b) => b.netBalance > 0.005)
+    .map((b) => ({ memberId: b.memberId, name: b.memberName, amountCredited: b.netBalance }))
+    .sort((a, b) => b.amountCredited - a.amountCredited);
+
+  const suggestedSettlements: SuggestedSettlement[] = [];
+  let dIdx = 0;
+  let cIdx = 0;
+
+  while (dIdx < debtors.length && cIdx < creditors.length) {
+    const debtor = debtors[dIdx];
+    const creditor = creditors[cIdx];
+
+    const amountToTransfer = Math.min(debtor.amountOwed, creditor.amountCredited);
+    const roundedAmount = Math.round(amountToTransfer * 100) / 100;
+
+    if (roundedAmount > 0) {
+      suggestedSettlements.push({
+        fromMemberId: debtor.memberId,
+        fromMemberName: debtor.name,
+        toMemberId: creditor.memberId,
+        toMemberName: creditor.name,
+        amount: roundedAmount,
+        currency,
+      });
+    }
+
+    debtor.amountOwed = Math.round((debtor.amountOwed - roundedAmount) * 100) / 100;
+    creditor.amountCredited = Math.round((creditor.amountCredited - roundedAmount) * 100) / 100;
+
+    if (debtor.amountOwed <= 0.005) dIdx++;
+    if (creditor.amountCredited <= 0.005) cIdx++;
+  }
+
+  return suggestedSettlements;
+}
+
 export async function calculateEventBalances(eventId: string) {
   const db = await getDb();
 
@@ -108,59 +165,19 @@ export async function calculateEventBalances(eventId: string) {
 
   // 8. Calculate net balances
   const memberBalancesList: MemberBalance[] = [];
-  const debtors: { memberId: string; name: string; amountOwed: number }[] = [];
-  const creditors: { memberId: string; name: string; amountCredited: number }[] = [];
 
   for (const mId of Object.keys(balancesMap)) {
     const b = balancesMap[mId];
     const net = Math.round(((b.totalPaid + b.totalSettledPaid) - (b.totalOwed + b.totalSettledReceived)) * 100) / 100;
     b.netBalance = net;
     memberBalancesList.push(b);
-
-    if (net < -0.005) {
-      debtors.push({ memberId: b.memberId, name: b.memberName, amountOwed: Math.abs(net) });
-    } else if (net > 0.005) {
-      creditors.push({ memberId: b.memberId, name: b.memberName, amountCredited: net });
-    }
   }
 
-  // 9. MinFlow algorithm to compute simplified settlements
-  const suggestedSettlements: SuggestedSettlement[] = [];
-
-  let dIdx = 0;
-  let cIdx = 0;
-
-  debtors.sort((a, b) => b.amountOwed - a.amountOwed);
-  creditors.sort((a, b) => b.amountCredited - a.amountCredited);
-
-  while (dIdx < debtors.length && cIdx < creditors.length) {
-    const debtor = debtors[dIdx];
-    const creditor = creditors[cIdx];
-
-    const amountToTransfer = Math.min(debtor.amountOwed, creditor.amountCredited);
-    const roundedAmount = Math.round(amountToTransfer * 100) / 100;
-
-    if (roundedAmount > 0) {
-      suggestedSettlements.push({
-        fromMemberId: debtor.memberId,
-        fromMemberName: debtor.name,
-        toMemberId: creditor.memberId,
-        toMemberName: creditor.name,
-        amount: roundedAmount,
-        currency,
-      });
-    }
-
-    debtor.amountOwed = Math.round((debtor.amountOwed - roundedAmount) * 100) / 100;
-    creditor.amountCredited = Math.round((creditor.amountCredited - roundedAmount) * 100) / 100;
-
-    if (debtor.amountOwed <= 0.005) {
-      dIdx++;
-    }
-    if (creditor.amountCredited <= 0.005) {
-      cIdx++;
-    }
-  }
+  // 9. MinFlow algorithm to compute simplified settlements (pure, testeable)
+  const suggestedSettlements = simplifyDebts(
+    memberBalancesList.map((b) => ({ memberId: b.memberId, memberName: b.memberName, netBalance: b.netBalance })),
+    currency
+  );
 
   return {
     memberBalances: memberBalancesList,

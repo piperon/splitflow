@@ -2,6 +2,7 @@ import sqlite3 from 'sqlite3';
 import { open, Database } from 'sqlite';
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { ENV } from '../config/env';
 
@@ -109,12 +110,34 @@ export async function initDatabase() {
     );
   `);
 
-  // Migrations for existing DB tables
-  try { await db.exec('ALTER TABLE events ADD COLUMN image_url TEXT;'); } catch (_) {}
-  try { await db.exec('ALTER TABLE expenses ADD COLUMN location_store TEXT;'); } catch (_) {}
-  try { await db.exec('ALTER TABLE expenses ADD COLUMN attachment_url TEXT;'); } catch (_) {}
-  try { await db.exec("ALTER TABLE event_members ADD COLUMN status TEXT NOT NULL DEFAULT 'accepted';"); } catch (_) {}
-  try { await db.exec('ALTER TABLE event_members ADD COLUMN invited_by TEXT REFERENCES users(id) ON DELETE SET NULL;'); } catch (_) {}
+  // Migrations for existing DB tables (idempotentes: "duplicate column" es esperado y se ignora)
+  const safeMigrate = async (sql: string) => {
+    try {
+      await db.exec(sql);
+    } catch (err: any) {
+      if (!/duplicate column name/i.test(err?.message || '')) {
+        console.error('[SplitFlow] Migración fallida:', sql, err);
+      }
+    }
+  };
+
+  await safeMigrate('ALTER TABLE events ADD COLUMN image_url TEXT;');
+  await safeMigrate('ALTER TABLE expenses ADD COLUMN location_store TEXT;');
+  await safeMigrate('ALTER TABLE expenses ADD COLUMN attachment_url TEXT;');
+  await safeMigrate("ALTER TABLE event_members ADD COLUMN status TEXT NOT NULL DEFAULT 'accepted';");
+  await safeMigrate('ALTER TABLE event_members ADD COLUMN invited_by TEXT REFERENCES users(id) ON DELETE SET NULL;');
+  await safeMigrate('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0;');
+
+  // Índices para acelerar lecturas por clave foránea (dashboard, detalle, reportes)
+  await db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_event_members_event ON event_members(event_id);
+    CREATE INDEX IF NOT EXISTS idx_event_members_user ON event_members(user_id);
+    CREATE INDEX IF NOT EXISTS idx_expenses_event ON expenses(event_id);
+    CREATE INDEX IF NOT EXISTS idx_expense_splits_expense ON expense_splits(expense_id);
+    CREATE INDEX IF NOT EXISTS idx_expense_splits_member ON expense_splits(member_id);
+    CREATE INDEX IF NOT EXISTS idx_settlements_event ON settlements(event_id);
+    CREATE INDEX IF NOT EXISTS idx_activity_logs_event ON activity_logs(event_id);
+  `);
 
   await seedInitialAdmin();
 }
@@ -124,14 +147,30 @@ async function seedInitialAdmin() {
   const admin = await db.get(`SELECT * FROM users WHERE username = 'pipe'`);
 
   if (!admin) {
+    // Usa la contraseña provista por entorno o genera una aleatoria fuerte.
+    const provided = ENV.ADMIN_INITIAL_PASSWORD.trim();
+    const generated = !provided;
+    const initialPassword = provided || crypto.randomBytes(12).toString('base64url');
+
     const salt = bcrypt.genSaltSync(10);
-    const passwordHash = bcrypt.hashSync('12345', salt);
+    const passwordHash = bcrypt.hashSync(initialPassword, salt);
+    // Si la contraseña fue autogenerada, forzamos su cambio en el primer inicio de sesión.
+    const mustChange = generated ? 1 : 0;
 
     const pipeId = 'usr_pipe_admin';
     await db.run(
-      `INSERT INTO users (id, username, name, password_hash, role, avatar_color) VALUES (?, ?, ?, ?, ?, ?)`,
-      [pipeId, 'pipe', 'Pipe (Admin)', passwordHash, 'admin', '#10b981']
+      `INSERT INTO users (id, username, name, password_hash, role, avatar_color, must_change_password) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [pipeId, 'pipe', 'Pipe (Admin)', passwordHash, 'admin', '#10b981', mustChange]
     );
-    console.log('✅ Mandatory seed user initialized: pipe / 12345 (admin)');
+
+    if (generated) {
+      console.log('\n============================================================');
+      console.log('✅ Usuario administrador inicial creado: "pipe"');
+      console.log(`🔑 Contraseña temporal (cámbiala al ingresar): ${initialPassword}`);
+      console.log('   Defina ADMIN_INITIAL_PASSWORD para fijar una propia.');
+      console.log('============================================================\n');
+    } else {
+      console.log('✅ Usuario administrador inicial "pipe" creado con la contraseña provista (ADMIN_INITIAL_PASSWORD).');
+    }
   }
 }

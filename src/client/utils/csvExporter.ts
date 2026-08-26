@@ -2,15 +2,9 @@ import { apiRequest } from './api';
 
 export async function downloadEventCSV(eventId: string, eventName: string) {
   try {
-    const token = localStorage.getItem('splitflow_token');
-    const headers: Record<string, string> = {};
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-
+    // La autenticación viaja en la cookie httpOnly; basta con incluir credenciales.
     const res = await fetch(`/api/events/${eventId}/export/csv`, {
       method: 'GET',
-      headers,
       credentials: 'include',
     });
 

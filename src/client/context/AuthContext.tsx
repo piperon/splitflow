@@ -7,6 +7,7 @@ export interface User {
   name: string;
   role: 'admin' | 'user';
   avatarColor?: string;
+  mustChangePassword?: boolean;
 }
 
 interface AuthContextType {
@@ -29,7 +30,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(data);
     } catch (e) {
       setUser(null);
-      localStorage.removeItem('splitflow_token');
     } finally {
       setLoading(false);
     }
@@ -40,14 +40,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const login = async (username: string, password: string) => {
-    const data = await apiRequest<{ token: string; user: User }>('/auth/login', {
+    // El backend fija la cookie de sesión httpOnly; no almacenamos el token en el cliente.
+    const data = await apiRequest<{ user: User }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     });
-
-    if (data.token) {
-      localStorage.setItem('splitflow_token', data.token);
-    }
     setUser(data.user);
   };
 
@@ -57,7 +54,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (e) {
       // Ignore network errors on logout
     }
-    localStorage.removeItem('splitflow_token');
     setUser(null);
   };
 

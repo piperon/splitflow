@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
+import rateLimit from 'express-rate-limit';
 import path from 'path';
 import fs from 'fs';
 import { ENV } from './config/env';
@@ -15,15 +16,51 @@ import settlementRoutes from './routes/settlement.routes';
 
 const app = express();
 
+// La app se sirve desde el mismo origen que la API en producción, por lo que CORS
+// solo es relevante en desarrollo o para orígenes explícitamente permitidos.
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 app.use(cors({
-  origin: true,
+  origin: (origin, callback) => {
+    // Peticiones same-origin o herramientas sin cabecera Origin (curl, healthcheck)
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin)) return callback(null, true);
+    // En desarrollo, permitir localhost (Vite dev server en cualquier puerto)
+    if (ENV.NODE_ENV !== 'production' && /^https?:\/\/localhost(:\d+)?$/.test(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error('Origen no permitido por la política CORS'));
+  },
   credentials: true,
 }));
 
-// Increase JSON and URLEncoded body parser limits to 50MB to support photo & receipt attachments
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+// Límite amplio (50MB) SOLO en las rutas que reciben adjuntos base64 (fotos, recibos, portadas).
+// El resto de la API usa un límite estricto para reducir la superficie de DoS por memoria.
+app.use('/api/events', express.json({ limit: '50mb' }));
+app.use(express.json({ limit: '100kb' }));
+app.use(express.urlencoded({ limit: '100kb', extended: true }));
 app.use(cookieParser());
+
+// Rate limiting: freno estricto al login (anti fuerza bruta) y freno general a la API.
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Demasiados intentos de inicio de sesión. Espera unos minutos e inténtalo de nuevo.' },
+});
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 1000,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+app.use('/api/auth/login', loginLimiter);
+app.use('/api', apiLimiter);
 
 // Healthcheck Endpoint
 app.get('/api/health', (req, res) => {

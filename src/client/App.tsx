@@ -6,6 +6,7 @@ import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import { EventDetail } from './pages/EventDetail';
 import { AdminPanel } from './pages/AdminPanel';
+import { ForcePasswordChangeModal } from './components/ForcePasswordChangeModal';
 
 export const AppContent: React.FC = () => {
   const { user, loading } = useAuth();
@@ -27,6 +28,10 @@ export const AppContent: React.FC = () => {
         <Login />
       </>
     );
+  }
+
+  if (user.mustChangePassword) {
+    return <ForcePasswordChangeModal />;
   }
 
   return (

@@ -2,6 +2,10 @@ import { Router, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { getDb } from '../db/connection';
 import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth.middleware';
+import { genId } from '../utils/id';
+import { handleServerError } from '../utils/errors';
+
+const MIN_PASSWORD_LENGTH = 8;
 
 const router = Router();
 
@@ -19,7 +23,7 @@ router.get('/users', async (req: AuthRequest, res: Response) => {
     `);
     return res.json(users);
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'admin');
   }
 });
 
@@ -30,6 +34,10 @@ router.post('/users', async (req: AuthRequest, res: Response) => {
 
     if (!username || !name || !password) {
       return res.status(400).json({ error: 'Usuario, nombre y contraseña son requeridos' });
+    }
+
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres` });
     }
 
     const cleanUsername = username.trim().toLowerCase();
@@ -43,7 +51,7 @@ router.post('/users', async (req: AuthRequest, res: Response) => {
     const userRole = role === 'admin' ? 'admin' : 'user';
     const salt = bcrypt.genSaltSync(10);
     const passwordHash = bcrypt.hashSync(password, salt);
-    const userId = `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const userId = genId('usr');
 
     const colors = ['#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b', '#06b6d4', '#64748b'];
     const randomColor = colors[Math.floor(Math.random() * colors.length)];
@@ -64,7 +72,7 @@ router.post('/users', async (req: AuthRequest, res: Response) => {
       },
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'admin');
   }
 });
 
@@ -74,8 +82,8 @@ router.put('/users/:id/reset-password', async (req: AuthRequest, res: Response) 
     const { id } = req.params;
     const { newPassword } = req.body;
 
-    if (!newPassword || newPassword.length < 4) {
-      return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 4 caracteres' });
+    if (!newPassword || newPassword.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: `La nueva contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres` });
     }
 
     const db = await getDb();
@@ -87,11 +95,11 @@ router.put('/users/:id/reset-password', async (req: AuthRequest, res: Response) 
     const salt = bcrypt.genSaltSync(10);
     const passwordHash = bcrypt.hashSync(newPassword, salt);
 
-    await db.run('UPDATE users SET password_hash = ? WHERE id = ?', [passwordHash, id]);
+    await db.run('UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?', [passwordHash, id]);
 
-    return res.json({ message: 'Contraseña restablecida con éxito' });
+    return res.json({ message: 'Contraseña restablecida con éxito. El usuario deberá cambiarla al iniciar sesión.' });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'admin');
   }
 });
 
@@ -118,7 +126,7 @@ router.delete('/users/:id', async (req: AuthRequest, res: Response) => {
 
     return res.json({ message: 'Usuario eliminado exitosamente' });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'admin');
   }
 });
 
@@ -137,7 +145,7 @@ router.get('/events', async (req: AuthRequest, res: Response) => {
     `);
     return res.json(events);
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'admin');
   }
 });
 
@@ -156,7 +164,7 @@ router.delete('/events/:id', async (req: AuthRequest, res: Response) => {
 
     return res.json({ message: `Evento "${event.name}" eliminado por el Administrador` });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'admin');
   }
 });
 
@@ -177,7 +185,7 @@ router.get('/expenses', async (req: AuthRequest, res: Response) => {
     `);
     return res.json(expenses);
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'admin');
   }
 });
 
@@ -196,7 +204,7 @@ router.delete('/expenses/:id', async (req: AuthRequest, res: Response) => {
 
     return res.json({ message: `Gasto "${expense.title}" por $${expense.amount.toFixed(2)} ${expense.currency} eliminado por el Administrador` });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'admin');
   }
 });
 
@@ -219,7 +227,7 @@ router.get('/stats', async (req: AuthRequest, res: Response) => {
       recentLogs,
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'admin');
   }
 });
 

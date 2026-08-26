@@ -1,7 +1,10 @@
 import { Router, Response } from 'express';
 import { getDb } from '../db/connection';
 import { requireAuth, AuthRequest } from '../middleware/auth.middleware';
+import { requireEventAccess } from '../middleware/eventAccess.middleware';
 import { calculateEventBalances } from '../services/minflow.service';
+import { genId } from '../utils/id';
+import { handleServerError } from '../utils/errors';
 
 const router = Router();
 
@@ -10,7 +13,7 @@ router.use(requireAuth);
 export async function logActivity(eventId: string, userName: string, action: string) {
   try {
     const db = await getDb();
-    const id = `act_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const id = genId('act');
     await db.run('INSERT INTO activity_logs (id, event_id, user_name, action) VALUES (?, ?, ?, ?)', [
       id,
       eventId,
@@ -95,7 +98,7 @@ router.get('/', async (req: AuthRequest, res: Response) => {
       pendingInvitationsCount,
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'events');
   }
 });
 
@@ -109,7 +112,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     }
 
     const db = await getDb();
-    const eventId = `evt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const eventId = genId('evt');
     const eventDate = date || new Date().toISOString().split('T')[0];
     const eventCurrency = currency || 'COP';
     const userId = req.user!.id;
@@ -123,7 +126,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     const creatorColor = currentUser?.avatar_color || '#10b981';
 
     // 1. Add creator automatically as ACCEPTED member
-    const creatorMemberId = `mem_${Date.now()}_${Math.random().toString(36).substring(2, 7)}_creator`;
+    const creatorMemberId = genId('mem');
     await db.run(
       `INSERT INTO event_members (id, event_id, name, user_id, status, invited_by, avatar_color) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [creatorMemberId, eventId, currentUser?.name || req.user!.name, userId, 'accepted', userId, creatorColor]
@@ -140,7 +143,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
         const targetUser = await db.get('SELECT id, name, avatar_color FROM users WHERE id = ?', invUserId);
         if (!targetUser) continue;
 
-        const mId = `mem_${Date.now()}_${Math.random().toString(36).substring(2, 7)}_${idx}`;
+        const mId = genId('mem');
         await db.run(
           `INSERT INTO event_members (id, event_id, name, user_id, status, invited_by, avatar_color) VALUES (?, ?, ?, ?, ?, ?, ?)`,
           [mId, eventId, targetUser.name, targetUser.id, 'pending', userId, targetUser.avatar_color || '#3b82f6']
@@ -163,7 +166,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
       members: createdMembers,
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'events');
   }
 });
 
@@ -261,7 +264,7 @@ router.get('/:id', async (req: AuthRequest, res: Response) => {
       canEdit: isCreator || isAcceptedMember || isAdmin,
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'events');
   }
 });
 
@@ -311,7 +314,7 @@ router.post('/:id/invite', async (req: AuthRequest, res: Response) => {
           invitedNames.push(targetUser.name);
         }
       } else {
-        const mId = `mem_${Date.now()}_${Math.random().toString(36).substring(2, 7)}_${i}`;
+        const mId = genId('mem');
         await db.run(
           `INSERT INTO event_members (id, event_id, name, user_id, status, invited_by, avatar_color) VALUES (?, ?, ?, ?, ?, ?, ?)`,
           [mId, id, targetUser.name, targetUser.id, 'pending', userId, targetUser.avatar_color || '#3b82f6']
@@ -335,7 +338,7 @@ router.post('/:id/invite', async (req: AuthRequest, res: Response) => {
       members: updatedMembers,
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'events');
   }
 });
 
@@ -390,12 +393,12 @@ router.delete('/:id/members/:memberId', async (req: AuthRequest, res: Response) 
 
     return res.json({ message: `Participante "${member.name}" removido del evento` });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'events');
   }
 });
 
 // GET /api/events/:id/report - Get comprehensive report data
-router.get('/:id/report', async (req: AuthRequest, res: Response) => {
+router.get('/:id/report', requireEventAccess, async (req: AuthRequest, res: Response) => {
   try {
     const id = String(req.params.id);
     const db = await getDb();
@@ -476,12 +479,12 @@ router.get('/:id/report', async (req: AuthRequest, res: Response) => {
       categoryBreakdown,
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'events');
   }
 });
 
 // GET /api/events/:id/export/csv - Export event data to CSV format
-router.get('/:id/export/csv', async (req: AuthRequest, res: Response) => {
+router.get('/:id/export/csv', requireEventAccess, async (req: AuthRequest, res: Response) => {
   try {
     const id = String(req.params.id);
     const db = await getDb();
@@ -630,7 +633,7 @@ router.get('/:id/export/csv', async (req: AuthRequest, res: Response) => {
     res.setHeader('Content-Disposition', `attachment; filename="splitflow_${safeFilename}_${event.date}.csv"`);
     return res.send(csvContent);
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'events');
   }
 });
 
@@ -655,7 +658,7 @@ router.delete('/:id', async (req: AuthRequest, res: Response) => {
 
     return res.json({ message: `Evento "${event.name}" eliminado correctamente` });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'events');
   }
 });
 

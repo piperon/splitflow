@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { getDb } from '../db/connection';
 import { requireAuth, AuthRequest } from '../middleware/auth.middleware';
+import { handleServerError } from '../utils/errors';
 
 const router = Router();
 
@@ -29,7 +30,7 @@ router.get('/', async (req: AuthRequest, res: Response) => {
     const users = await db.all(query, params);
     return res.json(users);
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'users');
   }
 });
 

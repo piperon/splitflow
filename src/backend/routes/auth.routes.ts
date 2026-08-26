@@ -4,8 +4,20 @@ import jwt from 'jsonwebtoken';
 import { getDb } from '../db/connection';
 import { ENV } from '../config/env';
 import { requireAuth, AuthRequest } from '../middleware/auth.middleware';
+import { handleServerError } from '../utils/errors';
 
 const router = Router();
+
+const MIN_PASSWORD_LENGTH = 8;
+
+function setAuthCookie(res: Response, token: string) {
+  res.cookie('token', token, {
+    httpOnly: true,
+    secure: ENV.NODE_ENV === 'production',
+    sameSite: 'strict',
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+}
 
 // LOGIN
 router.post('/login', async (req: AuthRequest, res: Response) => {
@@ -36,13 +48,7 @@ router.post('/login', async (req: AuthRequest, res: Response) => {
     };
 
     const token = jwt.sign(payload, ENV.JWT_SECRET, { expiresIn: '7d' });
-
-    res.cookie('token', token, {
-      httpOnly: true,
-      secure: ENV.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    setAuthCookie(res, token);
 
     return res.json({
       message: 'Inicio de sesión exitoso',
@@ -53,10 +59,11 @@ router.post('/login', async (req: AuthRequest, res: Response) => {
         name: user.name,
         role: user.role,
         avatarColor: user.avatar_color,
+        mustChangePassword: !!user.must_change_password,
       },
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message || 'Error en el servidor' });
+    return handleServerError(res, err, 'auth/login');
   }
 });
 
@@ -70,7 +77,7 @@ router.post('/logout', (req: AuthRequest, res: Response) => {
 router.get('/me', requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const db = await getDb();
-    const user = await db.get('SELECT id, username, name, role, avatar_color FROM users WHERE id = ?', req.user!.id);
+    const user = await db.get('SELECT id, username, name, role, avatar_color, must_change_password FROM users WHERE id = ?', req.user!.id);
     if (!user) {
       return res.status(404).json({ error: 'Usuario no encontrado' });
     }
@@ -80,9 +87,10 @@ router.get('/me', requireAuth, async (req: AuthRequest, res: Response) => {
       name: user.name,
       role: user.role,
       avatarColor: user.avatar_color,
+      mustChangePassword: !!user.must_change_password,
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'auth/me');
   }
 });
 
@@ -103,7 +111,7 @@ router.put('/profile', requireAuth, async (req: AuthRequest, res: Response) => {
 
     return res.json({ message: 'Perfil actualizado correctamente' });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'auth/profile');
   }
 });
 
@@ -116,8 +124,8 @@ router.put('/password', requireAuth, async (req: AuthRequest, res: Response) => 
       return res.status(400).json({ error: 'Se requiere la contraseña actual y la nueva contraseña' });
     }
 
-    if (newPassword.length < 4) {
-      return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 4 caracteres' });
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: `La nueva contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres` });
     }
 
     const db = await getDb();
@@ -134,11 +142,12 @@ router.put('/password', requireAuth, async (req: AuthRequest, res: Response) => 
     const salt = bcrypt.genSaltSync(10);
     const newHash = bcrypt.hashSync(newPassword, salt);
 
-    await db.run('UPDATE users SET password_hash = ? WHERE id = ?', [newHash, req.user!.id]);
+    // Al cambiar la contraseña también se limpia la marca de "cambio obligatorio".
+    await db.run('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', [newHash, req.user!.id]);
 
     return res.json({ message: 'Contraseña actualizada con éxito' });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'auth/password');
   }
 });
 

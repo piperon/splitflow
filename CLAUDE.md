@@ -196,7 +196,11 @@ Ubicado en `src/backend/services/minflow.service.ts`:
 
 1. **Autenticación:**
    - Tokens JWT firmados con `JWT_SECRET`, enviados en Cookie HTTP-only (`token`) o cabecera `Authorization: Bearer <token>`.
-   - Semilla inicial obligatoria en `connection.ts`: Usuario `pipe` con rol `admin`.
+   - Semilla inicial obligatoria en `connection.ts`: Usuario `pipe` con rol `admin`. Su contraseña se toma de `ADMIN_INITIAL_PASSWORD` o, si no se define, se genera aleatoria (se imprime una vez en el log) y se fuerza su cambio en el primer inicio de sesión (`must_change_password`).
+   - `JWT_SECRET` es **obligatorio** en producción: el arranque aborta si falta, es inseguro o mide menos de 32 caracteres. En desarrollo se genera un secreto efímero.
+   - CORS restringido por `ALLOWED_ORIGINS` (allowlist); en desarrollo se permite `localhost`. Cookie de sesión `httpOnly` + `sameSite: strict`. El token NO se almacena en `localStorage`.
+   - Rate limiting: `POST /api/auth/login` limitado (anti fuerza bruta) y límite general en `/api`. Contraseña mínima de 8 caracteres.
+   - Acceso a eventos centralizado en `middleware/eventAccess.middleware.ts` (`requireEventAccess` lectura, `requireEventEditor` escritura), aplicado también a `/report` y `/export/csv`.
 2. **Permisos Colaborativos:**
    - Un usuario estándar solo puede ver eventos donde sea el creador o un miembro aceptado/invitado.
    - Solo los miembros con estado `accepted` pueden registrar gastos, divisiones y pagos.

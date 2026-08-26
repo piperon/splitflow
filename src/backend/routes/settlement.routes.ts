@@ -1,19 +1,20 @@
 import { Router, Response } from 'express';
 import { getDb } from '../db/connection';
 import { requireAuth, AuthRequest } from '../middleware/auth.middleware';
+import { requireEventEditor } from '../middleware/eventAccess.middleware';
 import { logActivity } from './event.routes';
+import { genId } from '../utils/id';
+import { handleServerError } from '../utils/errors';
 
 const router = Router({ mergeParams: true });
 
 router.use(requireAuth);
 
 // POST /api/events/:eventId/settlements
-router.post('/', async (req: AuthRequest, res: Response) => {
+router.post('/', requireEventEditor, async (req: AuthRequest, res: Response) => {
   try {
     const eventId = String(req.params.eventId);
     const { fromMemberId, toMemberId, amount, date, notes } = req.body;
-    const userId = req.user!.id;
-    const isAdmin = req.user!.role === 'admin';
 
     if (!fromMemberId || !toMemberId) {
       return res.status(400).json({ error: 'Debes especificar quién paga y quién recibe' });
@@ -29,20 +30,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     }
 
     const db = await getDb();
-    const event = await db.get('SELECT * FROM events WHERE id = ?', eventId);
-    if (!event) {
-      return res.status(404).json({ error: 'Evento no encontrado' });
-    }
-
-    // Permission check: Caller must be creator, accepted member, or admin
-    const callerMember = await db.get(
-      "SELECT id FROM event_members WHERE event_id = ? AND user_id = ? AND (status = 'accepted' OR status IS NULL)",
-      [eventId, userId]
-    );
-
-    if (!isAdmin && event.created_by !== userId && !callerMember) {
-      return res.status(403).json({ error: 'Debes ser miembro activo del evento para registrar pagos' });
-    }
+    const event = (req as any).eventAccess.event;
 
     const fromMember = await db.get(
       "SELECT name FROM event_members WHERE id = ? AND event_id = ? AND (status = 'accepted' OR status IS NULL)",
@@ -57,7 +45,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'Los participantes seleccionados deben ser miembros activos de este evento' });
     }
 
-    const settlementId = `stl_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const settlementId = genId('stl');
     const settlementDate = date || new Date().toISOString().split('T')[0];
 
     await db.run(
@@ -72,7 +60,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
         event.currency,
         settlementDate,
         notes || '',
-        userId,
+        req.user!.id,
       ]
     );
 
@@ -84,12 +72,12 @@ router.post('/', async (req: AuthRequest, res: Response) => {
 
     return res.status(201).json({ id: settlementId, message: 'Pago/reembolso registrado correctamente' });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'settlements/create');
   }
 });
 
 // DELETE /api/events/:eventId/settlements/:settlementId
-router.delete('/:settlementId', async (req: AuthRequest, res: Response) => {
+router.delete('/:settlementId', requireEventEditor, async (req: AuthRequest, res: Response) => {
   try {
     const eventId = String(req.params.eventId);
     const settlementId = String(req.params.settlementId);
@@ -110,7 +98,7 @@ router.delete('/:settlementId', async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Pago no encontrado' });
     }
 
-    const event = await db.get('SELECT created_by FROM events WHERE id = ?', eventId);
+    const event = (req as any).eventAccess.event;
 
     // Permission check: Settlement creator, event creator, or admin
     if (!isAdmin && settlement.created_by !== userId && event?.created_by !== userId) {
@@ -126,7 +114,7 @@ router.delete('/:settlementId', async (req: AuthRequest, res: Response) => {
 
     return res.json({ message: 'Pago eliminado' });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return handleServerError(res, err, 'settlements/delete');
   }
 });
 
